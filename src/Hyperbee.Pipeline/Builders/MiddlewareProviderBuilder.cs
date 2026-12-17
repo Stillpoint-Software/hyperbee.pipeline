@@ -41,23 +41,20 @@ public static class MiddlewareProviderBuilder
         if ( provider == null || provider.Wraps == null || !provider.Wraps.Any() )
             return builder;
 
-        foreach ( var wrap in provider.Wraps )
+        return builder.WrapAsync( provider.Wraps.Select( Adapt ) );
+
+        static MiddlewareAsync<TStart, TOutput> Adapt( MiddlewareAsync<object, object> wrap )
         {
-            var capturedWrap = wrap;
-            builder = builder.WrapAsync(
-                async ( context, argument, next ) =>
-                {
-                    var result = await capturedWrap(
-                        context,
-                        argument!,
-                        async ( ctx, arg ) => (object) await next( ctx, (TStart) arg )!
-                    ).ConfigureAwait( false );
+            return async ( context, argument, next ) =>
+            {
+                var result = await wrap(
+                    context,
+                    argument!,
+                    async ( ctx, arg ) => (object) await next( ctx, (TStart) arg )!
+                ).ConfigureAwait( false );
 
-                    return (TOutput) result;
-                }
-            );
+                return (TOutput) result;
+            };
         }
-
-        return builder;
     }
 }

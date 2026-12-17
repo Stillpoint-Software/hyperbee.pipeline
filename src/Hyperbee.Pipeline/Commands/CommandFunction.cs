@@ -54,7 +54,7 @@ public abstract class CommandFunction<TOutput> : ICommandFunction<TOutput>
 
     public virtual async Task<CommandResult<TOutput>> ExecuteAsync( CancellationToken cancellation = default )
     {
-        var context = ContextFactory.Create( Logger );
+        var context = ContextFactory.Create( Logger, cancellation );
 
         return new CommandResult<TOutput>
         {

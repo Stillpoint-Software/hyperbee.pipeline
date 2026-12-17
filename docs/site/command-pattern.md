@@ -26,17 +26,17 @@ public interface IMyCommand : ICommandFunction<Guid, String>
 
 public class MyCommand : CommandFunction<Guid, String>, IMyCommand
 {
-    public MyCommand( ILogger<GetMessageCommand> logger )
-        : base( logger)
+    public MyCommand( IPipelineContextFactory pipelineContextFactory, ILogger<MyCommand> logger )
+        : base( pipelineContextFactory, logger )
     {
     }
 
-    protected override FunctionAsync<Guid, String> PipelineFactory()
+    protected override FunctionAsync<Guid, String> CreatePipeline()
     {
         return PipelineFactory
             .Start<Guid>()
             .WithLogging()
-            .Pipe( GetString )
+            .PipeAsync( GetString )
             .Build();
     }
 
@@ -49,7 +49,7 @@ public class MyCommand : CommandFunction<Guid, String>, IMyCommand
 // usage
 void usage( IMyCommand command )
 {
-    var result = await command.ExecuteAsync( Guid.Create() ); // takes a Guid, returns a string
+    var result = await command.ExecuteAsync( Guid.NewGuid() ); // takes a Guid, returns a string
 }
 ```
 
@@ -64,8 +64,8 @@ public interface IMyCommand : ICommandFunction<String>
 
 public class MyCommand : CommandFunction<String>, IMyCommand
 {
-    public MyCommand( ILogger<GetMessageCommand> logger )
-        : base( logger)
+    public MyCommand( IPipelineContextFactory pipelineContextFactory, ILogger<MyCommand> logger )
+        : base( pipelineContextFactory, logger )
     {
     }
 
@@ -74,7 +74,7 @@ public class MyCommand : CommandFunction<String>, IMyCommand
         return PipelineFactory
             .Start<Arg.Empty>()
             .WithLogging()
-            .PipeAsync( GetString )
+            .Pipe( GetString )
             .Build();
     }
 
@@ -102,8 +102,8 @@ public interface IMyCommand : ICommandProcedure<String>
 
 public class MyCommand : CommandProcedure<String>, IMyCommand
 {
-    public GetCommand( ILogger<MyCommand> logger )
-        : base( logger)
+    public MyCommand( IPipelineContextFactory pipelineContextFactory, ILogger<MyCommand> logger )
+        : base( pipelineContextFactory, logger )
     {
     }
 
@@ -112,7 +112,7 @@ public class MyCommand : CommandProcedure<String>, IMyCommand
         return PipelineFactory
             .Start<String>()
             .WithLogging()
-            .PipeAsync( ExecSomeAction )
+            .Pipe( ExecSomeAction )
             .BuildAsProcedure();
     }
 
@@ -189,6 +189,11 @@ public interface IFormatCommand : ICommandFunction<string, string> { }
 
 public class FormatCommand : CommandFunction<string, string>, IFormatCommand
 {
+    public FormatCommand( IPipelineContextFactory pipelineContextFactory, ILogger<FormatCommand> logger )
+        : base( pipelineContextFactory, logger )
+    {
+    }
+
     protected override FunctionAsync<string, string> CreatePipeline()
     {
         return PipelineFactory
@@ -202,7 +207,11 @@ public class ParentCommand : CommandFunction<string, string>, IParentCommand
 {
     private readonly IFormatCommand _formatCommand;
 
-    public ParentCommand( IFormatCommand formatCommand, /* ... */ )
+    public ParentCommand(
+        IFormatCommand formatCommand,
+        IPipelineContextFactory pipelineContextFactory,
+        ILogger<ParentCommand> logger )
+        : base( pipelineContextFactory, logger )
     {
         _formatCommand = formatCommand;
     }

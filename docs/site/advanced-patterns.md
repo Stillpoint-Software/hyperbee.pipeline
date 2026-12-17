@@ -6,15 +6,15 @@ nav_order: 7
 
 # Advanced Pipeline Patterns
 
-This page demonstrates advanced usage of the Hyperbee Pipeline library, combining extension methods, custom binders, and middleware for powerful and flexible pipeline composition.
+This page demonstrates advanced usage of the Hyperbee Pipeline library, combining extension methods, middleware, and wraps for powerful and flexible pipeline composition.
 
-## Combining Custom Middleware, Extension Methods, and a Binder
+## Combining Custom Middleware, Extension Methods, and a Wrap
 
 Suppose you want to:
 
 - Add logging to every step (middleware)
 - Add a custom step via an extension method
-- Use a custom binder to control flow (e.g., retry on failure)
+- Use a wrap to control flow (e.g., retry on failure)
 
 ### Custom Logging Middleware
 
@@ -47,26 +47,28 @@ public static class PipelineExtensions
 }
 ```
 
-### Custom Retry Binder
+### Custom Retry Wrap
+
+The binder types are internal to the library, so control flow is customized with middleware instead.
+`WrapAsync` passes the wrapped steps to your middleware as `next`, and the middleware may call `next`
+more than once. Exceptions from the wrapped steps reach the middleware; the pipeline only records them
+on the context at the `Build()` boundary.
 
 ```csharp
-public class RetryBinder<TStart, TOutput> : Binder<TStart, TOutput>
+public static class RetryExtensions
 {
-    private readonly int _maxRetries;
-    public RetryBinder(FunctionAsync<TStart, TOutput> function, int maxRetries = 3)
-        : base(function, null) => _maxRetries = maxRetries;
-
-    public FunctionAsync<TStart, TOutput> Bind(FunctionAsync<TStart, TOutput> next)
+    public static IPipelineBuilder<TStart, TOutput> WithRetry<TStart, TOutput>(
+        this IPipelineBuilder<TStart, TOutput> builder, int maxRetries = 3)
     {
-        return async (context, argument) =>
+        return builder.WrapAsync(async (ctx, arg, next) =>
         {
-            int attempt = 0;
+            var attempt = 0;
             while (true)
             {
-                try { return await next(context, argument); }
-                catch when (++attempt < _maxRetries) { }
+                try { return await next(ctx, arg); }
+                catch when (++attempt < maxRetries) { }
             }
-        };
+        });
     }
 }
 ```
@@ -74,20 +76,21 @@ public class RetryBinder<TStart, TOutput> : Binder<TStart, TOutput>
 ### Usage Example
 
 ```csharp
+var attempts = 0;
+
 var pipeline = PipelineFactory
     .Start<string>()
     .WithLogging()
     .Pipe((ctx, arg) => arg + " step1")
     .WithCustomTransform(s => s.ToUpper())
-    .Pipe((ctx, arg) => arg + " step2")
-    .Pipe((ctx, arg) => throw new Exception("fail"))
-    .Pipe((ctx, arg) => new RetryBinder<string, string>(null, 3).Bind((c, a) => Task.FromResult(a)))
+    .Pipe((ctx, arg) => ++attempts < 3 ? throw new InvalidOperationException("transient") : arg + " step2")
+    .WithRetry(3)  // retries every step before it, up to 3 attempts
     .Build();
 
-var result = await pipeline(new PipelineContext(), "input");
+var result = await pipeline(new PipelineContext(), "input"); // "INPUT STEP1 step2" after 3 attempts
 ```
 
-This example demonstrates how to combine middleware, extension methods, and a custom binder for advanced scenarios.
+This example demonstrates how to combine middleware, extension methods, and a wrap for advanced scenarios.
 
 ---
 

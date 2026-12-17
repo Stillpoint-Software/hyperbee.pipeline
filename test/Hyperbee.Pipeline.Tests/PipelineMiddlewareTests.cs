@@ -110,4 +110,62 @@ public class PipelineMiddlewareTests
 
         Assert.AreEqual( "12{[3][4][5]}6", result );
     }
+
+    [TestMethod]
+    public async Task Pipeline_hook_enumerable_should_chain_like_repeated_hooks()
+    {
+        MiddlewareAsync<object, object> curly = async ( ctx, arg, next ) => await next( ctx, arg + "{" ) + "}";
+        MiddlewareAsync<object, object> square = async ( ctx, arg, next ) => await next( ctx, arg + "[" ) + "]";
+
+        var chained = PipelineFactory
+            .Start<string>()
+            .HookAsync( curly )
+            .HookAsync( square )
+            .Pipe( ( ctx, arg ) => arg + "1" )
+            .Pipe( ( ctx, arg ) => arg + "2" )
+            .Build();
+
+        var enumerable = PipelineFactory
+            .Start<string>()
+            .HookAsync( [curly, square] )
+            .Pipe( ( ctx, arg ) => arg + "1" )
+            .Pipe( ( ctx, arg ) => arg + "2" )
+            .Build();
+
+        var chainedResult = await chained( new PipelineContext() );
+        var enumerableResult = await enumerable( new PipelineContext() );
+
+        Assert.AreEqual( "[{1}][{2}]", chainedResult );
+        Assert.AreEqual( chainedResult, enumerableResult );
+    }
+
+    [TestMethod]
+    public async Task Pipeline_wrap_enumerable_should_chain_like_repeated_wraps()
+    {
+        MiddlewareAsync<string, string> curly = async ( ctx, arg, next ) => await next( ctx, arg + "{" ) + "}";
+        MiddlewareAsync<string, string> square = async ( ctx, arg, next ) => await next( ctx, arg + "[" ) + "]";
+
+        var chained = PipelineFactory
+            .Start<string>()
+            .Pipe( ( ctx, arg ) => arg + "1" )
+            .Pipe( ( ctx, arg ) => arg + "2" )
+            .WrapAsync( curly )
+            .WrapAsync( square )
+            .Pipe( ( ctx, arg ) => arg + "3" )
+            .Build();
+
+        var enumerable = PipelineFactory
+            .Start<string>()
+            .Pipe( ( ctx, arg ) => arg + "1" )
+            .Pipe( ( ctx, arg ) => arg + "2" )
+            .WrapAsync( [curly, square] )
+            .Pipe( ( ctx, arg ) => arg + "3" )
+            .Build();
+
+        var chainedResult = await chained( new PipelineContext() );
+        var enumerableResult = await enumerable( new PipelineContext() );
+
+        Assert.AreEqual( "[{12}]3", chainedResult );
+        Assert.AreEqual( chainedResult, enumerableResult );
+    }
 }
