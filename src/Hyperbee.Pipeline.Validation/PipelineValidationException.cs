@@ -1,4 +1,4 @@
-namespace Hyperbee.Pipeline.Validation;
+﻿namespace Hyperbee.Pipeline.Validation;
 
 /// <summary>
 /// The exception thrown by <see cref="PipelineValidationExtensions.ThrowIfInvalid"/> when a

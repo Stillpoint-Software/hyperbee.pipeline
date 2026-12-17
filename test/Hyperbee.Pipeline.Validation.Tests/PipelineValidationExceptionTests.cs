@@ -1,4 +1,4 @@
-using Hyperbee.Pipeline.Validation;
+﻿using Hyperbee.Pipeline.Validation;
 
 namespace Hyperbee.Pipeline.Validation.Tests;
 
