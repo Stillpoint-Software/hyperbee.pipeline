@@ -101,7 +101,7 @@ public class PipelineMiddlewareTests
                 .HookAsync( async ( ctx, arg, next ) => await next( ctx, arg + "[" ) + "]" )
                 .Pipe( ( ctx, arg ) => arg + "3" )
                 .Pipe( ( ctx, arg ) => arg + "4" )
-                .Pipe( ( ctx, arg ) => arg + "5" ) 
+                .Pipe( ( ctx, arg ) => arg + "5" )
                 .WrapAsync( async ( ctx, arg, next ) => await next( ctx, arg + "{" ) + "}" ) )
             .Pipe( ( ctx, arg ) => arg + "6" )
             .Build();
