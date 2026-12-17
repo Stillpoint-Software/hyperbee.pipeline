@@ -53,7 +53,7 @@ internal static class HookBuilder<TStart, TOutput>
 
         foreach ( var middleware in functionMiddleware )
         {
-            builder = HookAsync( parent, middleware );
+            builder = HookAsync( builder, middleware );
         }
 
         return builder;

@@ -113,6 +113,47 @@ public class CommandFunctionTests
         Assert.IsFalse( originalToken.IsCancellationRequested, "Original token should not be canceled by context cancellation." );
     }
 
+    [TestMethod]
+    public async Task CommandFunction_Parameterless_ExecuteAsync_Should_Pass_CancellationToken_To_Context()
+    {
+        // Arrange
+        var logger = Substitute.For<ILogger>();
+        var mockContextFactory = Substitute.For<IPipelineContextFactory>();
+        var mockContext = Substitute.For<IPipelineContext>();
+
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var cancellationToken = cancellationTokenSource.Token;
+
+        mockContextFactory.Create( logger, cancellationToken ).Returns( mockContext );
+
+        var testCommand = new TestCommandFunctionParameterless( mockContextFactory, logger );
+
+        // Act
+        await testCommand.ExecuteAsync( cancellationToken );
+
+        // Assert
+        mockContextFactory.Received( 1 ).Create( logger, cancellationToken );
+    }
+
+    [TestMethod]
+    public async Task CommandFunction_Parameterless_ExecuteAsync_Should_Propagate_Cancelled_Token_To_Context()
+    {
+        // Arrange
+        var logger = Substitute.For<ILogger>();
+        var contextFactory = PipelineContextFactory.CreateFactory( resetFactory: true );
+
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        var testCommand = new TestCommandFunctionParameterless( contextFactory, logger );
+
+        // Act
+        var result = await testCommand.ExecuteAsync( cts.Token );
+
+        // Assert
+        Assert.IsTrue( result.Context.CancellationToken.IsCancellationRequested, "A cancelled token should reach the context." );
+    }
+
     // Test implementation of CommandFunction<TStart, TOutput>
     private class TestCommandFunction : CommandFunction<int, int>
     {

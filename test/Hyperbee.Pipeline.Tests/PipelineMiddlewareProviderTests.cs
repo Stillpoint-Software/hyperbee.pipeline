@@ -58,12 +58,13 @@ public class PipelineMiddlewareProviderTests
             .Start<string>()
             .UseHooks( provider )
             .Pipe( ( ctx, arg ) => arg + "1" )
+            .Pipe( ( ctx, arg ) => arg + "2" )
             .Build();
 
         var result = await command( new PipelineContext() );
 
-        // Each hook wraps independently per the HookAsync(IEnumerable) implementation
-        Assert.AreEqual( "[1]", result );
+        // Hooks chain like repeated HookAsync calls: the later hook is the outer one
+        Assert.AreEqual( "[{1}][{2}]", result );
     }
 
     [TestMethod]
@@ -83,6 +84,26 @@ public class PipelineMiddlewareProviderTests
         var result = await command( new PipelineContext() );
 
         Assert.AreEqual( "{12}3", result );
+    }
+
+    [TestMethod]
+    public async Task UseWraps_should_apply_multiple_wraps_from_provider()
+    {
+        var provider = new TestMiddlewareProvider()
+            .AddWrap( async ( ctx, arg, next ) => await next( ctx, arg + "{" ) + "}" )
+            .AddWrap( async ( ctx, arg, next ) => await next( ctx, arg + "[" ) + "]" );
+
+        var command = PipelineFactory
+            .Start<string>()
+            .Pipe( ( ctx, arg ) => arg + "1" )
+            .Pipe( ( ctx, arg ) => arg + "2" )
+            .UseWraps( provider )
+            .Pipe( ( ctx, arg ) => arg + "3" )
+            .Build();
+
+        var result = await command( new PipelineContext() );
+
+        Assert.AreEqual( "[{12}]3", result );
     }
 
     [TestMethod]

@@ -67,7 +67,7 @@ internal static class WrapBuilder<TStart, TOutput>
 
         foreach ( var middleware in pipelineMiddleware )
         {
-            builder = WrapAsync( parent, middleware, config );
+            builder = WrapAsync( builder, middleware, config );
         }
 
         return builder;
