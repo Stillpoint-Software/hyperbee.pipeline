@@ -64,7 +64,7 @@
       Two packages cannot ship a netstandard2.1 asset: Hyperbee.Pipeline.AspNetCore
       and Hyperbee.Pipeline.Auth carry a FrameworkReference on
       Microsoft.AspNetCore.App, which only a runtime TFM resolves. They pin
-      net11.0;net10.0 in their own csproj and have no net8.0 or net9.0 asset.
+      net11.0;net10.0;net8.0 in their own csproj so net8.0 consumers keep an asset.
       Test, benchmark and those two projects set their own TargetFrameworks.
 
       The condition keeps this off BenchmarkDotNet's generated project, which is
