@@ -178,13 +178,13 @@ for details.
 | Package | Targets |
 |---------|---------|
 | `Hyperbee.Pipeline`, `.Validation`, `.Validation.FluentValidation`, `.Caching`, `.TestHelpers` | `net11.0`, `net10.0`, `netstandard2.1` |
-| `Hyperbee.Pipeline.AspNetCore`, `.Auth` | `net11.0`, `net10.0`, `net8.0` |
+| `Hyperbee.Pipeline.AspNetCore`, `.Auth` | `net11.0`, `net10.0`, `net9.0`, `net8.0` |
 
-`net8.0` and `net9.0` reached end of support on 2026-11-10 and are not built directly.
+`net8.0` and `net9.0` reached end of support on 2026-11-10. For the five core packages,
 `netstandard2.1` is the compatibility floor, so a `net8.0` or `net9.0` project resolves that
 asset. `Hyperbee.Pipeline.AspNetCore` and `Hyperbee.Pipeline.Auth` are the exception: their
 `FrameworkReference` on `Microsoft.AspNetCore.App` resolves only for a runtime target, so they
-ship `net8.0` instead.
+ship `net9.0` and `net8.0` instead.
 
 On `netstandard2.1`, `Hyperbee.Pipeline.Validation.FluentValidation` and
 `Hyperbee.Pipeline.TestHelpers` depend on FluentValidation 11.12, the last release line with a
