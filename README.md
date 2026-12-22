@@ -105,6 +105,25 @@ For explicit control, use `UseHooks` and `UseWraps` builder extensions. See the
 [Middleware documentation](https://stillpoint-software.github.io/hyperbee.pipeline/middleware.html)
 for details.
 
+## Pipeline Profiles
+
+When commands need different combinations of middleware, define a `PipelineProfile` per concern and compose
+them in an injectable factory. Commands choose a pattern by the factory they inject:
+
+```csharp
+public class WritePipelineFactory( TracingProfile tracing, EventingProfile eventing, DbProfile db )
+    : ComposedPipelineFactory( tracing, eventing, db ), IWritePipelineFactory; // first = outermost
+
+// in a command
+_pipelines.Create<CreateOrder, Order>( builder => builder
+    .Pipe( BuildOrder )
+    .CallAsync( SaveOrderAsync )
+);
+```
+
+See [Pipeline Profiles](https://stillpoint-software.github.io/hyperbee.pipeline/middleware.html#pipeline-profiles)
+for details.
+
 ## Pipeline of Pipelines
 
 The `PipelineFactory` library allows you to use pipelines together. Since pipelines are just functions, they can be used 

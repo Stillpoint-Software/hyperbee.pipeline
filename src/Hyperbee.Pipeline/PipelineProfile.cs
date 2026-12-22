@@ -1,0 +1,31 @@
+﻿namespace Hyperbee.Pipeline;
+
+/// <summary>
+/// A single cross-cutting concern (transactions, eventing, tracing, etc.) that can be composed
+/// into pipelines by an <see cref="IPipelineFactory"/>.
+/// </summary>
+/// <remarks>
+/// Override <see cref="OnStart{TStart}"/> to add hooks that surround each step, and
+/// <see cref="OnBuild{TStart, TOutput}"/> to add wraps that surround the whole pipeline. Both receive
+/// the typed builder, so existing builder extension methods can be used directly. Profiles are resolved
+/// from DI and can take constructor dependencies.
+/// </remarks>
+public abstract class PipelineProfile
+{
+    /// <summary>
+    /// Called before any steps are added. Use this to add hooks.
+    /// </summary>
+    /// <typeparam name="TStart">The input type of the pipeline.</typeparam>
+    /// <param name="builder">The pipeline start builder.</param>
+    /// <returns>The pipeline start builder to continue with.</returns>
+    public virtual IPipelineStartBuilder<TStart, TStart> OnStart<TStart>( IPipelineStartBuilder<TStart, TStart> builder ) => builder;
+
+    /// <summary>
+    /// Called after all steps are added. Use this to add wraps.
+    /// </summary>
+    /// <typeparam name="TStart">The input type of the pipeline.</typeparam>
+    /// <typeparam name="TOutput">The output type of the pipeline.</typeparam>
+    /// <param name="builder">The pipeline builder.</param>
+    /// <returns>The pipeline builder to continue with.</returns>
+    public virtual IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder ) => builder;
+}

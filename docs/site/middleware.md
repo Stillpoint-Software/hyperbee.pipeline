@@ -325,3 +325,97 @@ manually. The `Create` method is especially useful when many commands share the 
 as it reduces boilerplate and ensures consistent middleware application.
 
 See [Commands](command-pattern.md) for an example of using `Create` inside a command class.
+
+## Pipeline Profiles
+
+A middleware provider applies one set of object-typed middleware. When commands need different
+combinations of concerns, or you want to reuse typed `With*` builder extensions, use pipeline profiles
+and an injected factory. Both approaches are supported and can be used side by side.
+
+### Defining Profiles
+
+A `PipelineProfile` covers one concern. Override `OnStart` to add hooks and `OnBuild` to add wraps:
+
+```csharp
+public class LoggingProfile : PipelineProfile
+{
+    public override IPipelineStartBuilder<TStart, TStart> OnStart<TStart>(
+        IPipelineStartBuilder<TStart, TStart> builder ) => builder.WithLogging();
+}
+
+public class DbProfile( IUnitOfWork unitOfWork ) : PipelineProfile
+{
+    public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>(
+        IPipelineBuilder<TStart, TOutput> builder ) => builder.WithTransaction( unitOfWork );
+}
+```
+
+### Composing Profiles
+
+Define a factory for each pattern your commands need. The first profile is the outermost:
+
+```csharp
+public interface IWritePipelineFactory : IPipelineFactory;
+
+public class WritePipelineFactory( LoggingProfile logging, EventingProfile eventing, DbProfile db )
+    : ComposedPipelineFactory( logging, eventing, db ), IWritePipelineFactory;
+```
+
+Here events are published after the transaction commits, because `eventing` is outside `db`.
+
+The order applies among hooks and among wraps. Hooks always run inside wraps, because hooks surround
+each step and wraps surround the whole pipeline.
+
+### Using a Factory
+
+```csharp
+protected override FunctionAsync<CreateOrder, Order> CreatePipeline() =>
+    _pipelines.Create<CreateOrder, Order>( builder => builder
+        .Pipe( BuildOrder )
+        .CallAsync( SaveOrderAsync )
+    );
+```
+
+Use `CreateProcedure` for a `CommandProcedure`. See [Dependency Injection](dependency-injection.md#pipeline-profiles)
+for registration and per-environment profiles.
+
+### Writing Transaction Middleware
+
+:warning: Cancellation, validation failures, and errors in a composed command do not throw through a wrap.
+Check `context.Success` before committing:
+
+```csharp
+public static IPipelineBuilder<TStart, TOutput> WithTransaction<TStart, TOutput>(
+    this IPipelineBuilder<TStart, TOutput> builder, IUnitOfWork unitOfWork )
+{
+    return builder.WrapAsync( async ( context, argument, next ) =>
+    {
+        await using var transaction = await unitOfWork.BeginAsync( context.CancellationToken ); // rolls back on dispose
+
+        var result = await next( context, argument );
+
+        if ( context.Success )
+            await transaction.CommitAsync( context.CancellationToken );
+
+        return result;
+    } );
+}
+```
+
+:warning: A composed command applies its own profiles, so a write command that composes another write
+command begins two transactions. If your data layer does not support nesting, join the open transaction instead.
+
+### Using a Middleware Provider in a Profile
+
+An existing provider can be used as a profile:
+
+```csharp
+public class ProviderProfile( IPipelineMiddlewareProvider provider ) : PipelineProfile
+{
+    public override IPipelineStartBuilder<TStart, TStart> OnStart<TStart>(
+        IPipelineStartBuilder<TStart, TStart> builder ) => builder.UseHooks( provider );
+
+    public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>(
+        IPipelineBuilder<TStart, TOutput> builder ) => builder.UseWraps( provider );
+}
+```
