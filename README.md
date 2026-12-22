@@ -134,7 +134,7 @@ return PipelineFactory
     .Build();
 ```
 
-See the [Middleware documentation](https://stillpoint-software.github.io/hyperbee.pipeline/middleware.html#pipeline-profiles)
+See the [Pipeline Profiles documentation](https://stillpoint-software.github.io/hyperbee.pipeline/pipeline-profiles.html)
 for details.
 
 ## Pipeline of Pipelines

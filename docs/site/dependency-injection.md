@@ -95,7 +95,8 @@ services.AddSingleton<IPipelineMiddlewareProvider, MyMiddlewareProvider>();
 ## Pipeline Profiles
 
 Register each profile and factory with DI. Commands inject the factory for the pattern they need.
-See [Pipeline Profiles](middleware.md#pipeline-profiles) for how to define them.
+See [Pipeline Profiles](pipeline-profiles.md) for how to define them, and how to replace a
+profile per environment.
 
 ```csharp
 services.AddScoped<LoggingProfile>();
@@ -103,22 +104,6 @@ services.AddScoped<EventsProfile>();
 services.AddScoped<TransactionProfile>();
 services.AddScoped<IWritePipelineFactory, WritePipelineFactory>();
 ```
-
-Prefer constructor injection for a profile's dependencies. With `includeAllServices: true`,
-`context.ServiceProvider` is the root container, so it should not be used to resolve scoped services.
-
-### Per-Environment Profiles
-
-Replace a profile by registering a derived class. Commands and factories do not change:
-
-```csharp
-if ( builder.Environment.IsDevelopment() )
-    services.AddScoped<EventsProfile, LocalEventsProfile>();
-```
-
-To add behavior in only some environments, include a profile that does nothing by default in the factory,
-and replace it where needed. Prefer environment or configuration checks to `#if DEBUG`, so that the build
-you test is the build you ship.
 
 ## Result Mapper
 

@@ -173,7 +173,7 @@ command that uses the provider gets consistent middleware without any extra boil
 [Middleware](middleware.md) for more details on `IPipelineMiddlewareProvider`.
 
 To give different commands different middleware, inject a pipeline factory composed from profiles instead. See
-[Pipeline Profiles](middleware.md#pipeline-profiles) for a command written with and without them.
+[Pipeline Profiles](pipeline-profiles.md) for a command written with and without them.
 
 ## Composing Commands into Pipelines
 

@@ -14,6 +14,7 @@ nav_order: 1
 - [Dependency Injection](dependency-injection.md): Registering pipelines and exposing container services.
 - [Validation](validation.md): Validating pipeline inputs, failure types, and consuming validation results inside and outside HTTP.
 - [Middleware](middleware.md): How to use and implement middleware in pipelines.
+- [Pipeline Profiles](pipeline-profiles.md): How to combine middleware for different groups of commands.
 - [Child Pipelines](child-pipeline.md): Composing pipelines from other pipelines.
 - [Extending Pipelines](extending.md): How to add new steps, middleware, or binders.
 - [Advanced Patterns](advanced-patterns.md): Real-world examples combining extension methods, custom binders, and middleware.
@@ -128,7 +129,7 @@ for details.
 When many commands need the same middleware, define each concern once as a `PipelineProfile` and compose the profiles
 in an injectable factory. Commands inject the factory and contain only their own steps.
 
-See [Pipeline Profiles](middleware.md#pipeline-profiles) for a command written with and without profiles.
+See [Pipeline Profiles](pipeline-profiles.md) for a command written with and without profiles.
 
 ## Pipeline of Pipelines
 

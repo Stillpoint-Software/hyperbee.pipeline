@@ -366,7 +366,7 @@ internal class Recorder
     }
 }
 
-// The middleware from docs/site/middleware.md, writing to a recorder in place of real services
+// The middleware from docs/site/pipeline-profiles.md, writing to a recorder in place of real services
 
 internal static class RecorderMiddleware
 {
