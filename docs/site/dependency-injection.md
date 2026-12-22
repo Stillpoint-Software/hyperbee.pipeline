@@ -95,12 +95,12 @@ services.AddSingleton<IPipelineMiddlewareProvider, MyMiddlewareProvider>();
 ## Pipeline Profiles
 
 Register each profile and factory with DI. Commands inject the factory for the pattern they need.
-See [Middleware](middleware.md#pipeline-profiles) for how to define them.
+See [Pipeline Profiles](middleware.md#pipeline-profiles) for how to define them.
 
 ```csharp
 services.AddScoped<LoggingProfile>();
-services.AddScoped<EventingProfile>();
-services.AddScoped<DbProfile>();
+services.AddScoped<EventsProfile>();
+services.AddScoped<TransactionProfile>();
 services.AddScoped<IWritePipelineFactory, WritePipelineFactory>();
 ```
 
@@ -113,7 +113,7 @@ Replace a profile by registering a derived class. Commands and factories do not 
 
 ```csharp
 if ( builder.Environment.IsDevelopment() )
-    services.AddScoped<EventingProfile, LocalEventingProfile>();
+    services.AddScoped<EventsProfile, LocalEventsProfile>();
 ```
 
 To add behavior in only some environments, include a profile that does nothing by default in the factory,

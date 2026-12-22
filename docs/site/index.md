@@ -125,22 +125,10 @@ for details.
 
 ## Pipeline Profiles
 
-When commands need different combinations of middleware, define a `PipelineProfile` per concern and compose
-them in an injectable factory. Commands choose a pattern by the factory they inject:
+When many commands need the same middleware, define each concern once as a `PipelineProfile` and compose the profiles
+in an injectable factory. Commands inject the factory and contain only their own steps.
 
-```csharp
-public class WritePipelineFactory( TracingProfile tracing, EventingProfile eventing, DbProfile db )
-    : ComposedPipelineFactory( tracing, eventing, db ), IWritePipelineFactory; // first = outermost
-
-// in a command
-_pipelines.Create<CreateOrder, Order>( builder => builder
-    .Pipe( BuildOrder )
-    .CallAsync( SaveOrderAsync )
-);
-```
-
-See [Pipeline Profiles](middleware.md#pipeline-profiles)
-for details.
+See [Pipeline Profiles](middleware.md#pipeline-profiles) for a command written with and without profiles.
 
 ## Pipeline of Pipelines
 

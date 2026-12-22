@@ -328,13 +328,41 @@ See [Commands](command-pattern.md) for an example of using `Create` inside a com
 
 ## Pipeline Profiles
 
-A middleware provider applies one set of object-typed middleware. When commands need different
-combinations of concerns, or you want to reuse typed `With*` builder extensions, use pipeline profiles
-and an injected factory. Both approaches are supported and can be used side by side.
+Commands of the same kind usually need the same middleware. Profiles let you define that middleware once and
+inject it, instead of repeating it in every command. Use them instead of a middleware provider when commands need
+different combinations of middleware, or when you want to reuse typed `With*` builder extensions.
 
-### Defining Profiles
+### Without Profiles
 
-A `PipelineProfile` covers one concern. Override `OnStart` to add hooks and `OnBuild` to add wraps:
+Each command adds its own middleware and takes the services that the middleware needs:
+
+```csharp
+public class CreateOrderCommand(
+    IUnitOfWork unitOfWork,
+    IEventPublisher events,
+    IPipelineContextFactory contextFactory,
+    ILogger<CreateOrderCommand> logger
+) : CommandFunction<CreateOrder, Order>( contextFactory, logger ), ICreateOrderCommand
+{
+    protected override FunctionAsync<CreateOrder, Order> CreatePipeline() =>
+        PipelineFactory
+            .Start<CreateOrder>()
+            .WithLogging()                  // hook: runs around each step
+            .Pipe( BuildOrder )
+            .CallAsync( SaveOrderAsync )
+            .WithTransaction( unitOfWork )  // wrap: runs around all the steps
+            .WithEvents( events )           // wrap: runs around the transaction
+            .Build();
+
+    // ... BuildOrder and SaveOrderAsync
+}
+```
+
+Every other write command has to repeat those lines, in the same order.
+
+### With Profiles
+
+Put each concern in a `PipelineProfile`. `OnStart` adds hooks, and `OnBuild` adds wraps:
 
 ```csharp
 public class LoggingProfile : PipelineProfile
@@ -343,46 +371,86 @@ public class LoggingProfile : PipelineProfile
         IPipelineStartBuilder<TStart, TStart> builder ) => builder.WithLogging();
 }
 
-public class DbProfile( IUnitOfWork unitOfWork ) : PipelineProfile
+public class EventsProfile( IEventPublisher events ) : PipelineProfile
+{
+    public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>(
+        IPipelineBuilder<TStart, TOutput> builder ) => builder.WithEvents( events );
+}
+
+public class TransactionProfile( IUnitOfWork unitOfWork ) : PipelineProfile
 {
     public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>(
         IPipelineBuilder<TStart, TOutput> builder ) => builder.WithTransaction( unitOfWork );
 }
 ```
 
-### Composing Profiles
-
-Define a factory for each pattern your commands need. The first profile is the outermost:
+List the profiles that write commands need in a factory. `ComposedPipelineFactory` does the work, so the class has no body:
 
 ```csharp
 public interface IWritePipelineFactory : IPipelineFactory;
 
-public class WritePipelineFactory( LoggingProfile logging, EventingProfile eventing, DbProfile db )
-    : ComposedPipelineFactory( logging, eventing, db ), IWritePipelineFactory;
+public class WritePipelineFactory( LoggingProfile logging, EventsProfile events, TransactionProfile transaction )
+    : ComposedPipelineFactory( logging, events, transaction ), IWritePipelineFactory; // first = outermost
 ```
 
-Here events are published after the transaction commits, because `eventing` is outside `db`.
-
-The order applies among hooks and among wraps. Hooks always run inside wraps, because hooks surround
-each step and wraps surround the whole pipeline.
-
-### Using a Factory
+Register them:
 
 ```csharp
-protected override FunctionAsync<CreateOrder, Order> CreatePipeline() =>
-    _pipelines.Create<CreateOrder, Order>( builder => builder
-        .Pipe( BuildOrder )
-        .CallAsync( SaveOrderAsync )
-    );
+services.AddScoped<LoggingProfile>();
+services.AddScoped<EventsProfile>();
+services.AddScoped<TransactionProfile>();
+services.AddScoped<IWritePipelineFactory, WritePipelineFactory>();
 ```
 
-Use `CreateProcedure` for a `CommandProcedure`. See [Dependency Injection](dependency-injection.md#pipeline-profiles)
-for registration and per-environment profiles.
+The command injects the factory and contains only its own steps:
 
-### Writing Transaction Middleware
+```csharp
+public class CreateOrderCommand(
+    IWritePipelineFactory pipelines,
+    IPipelineContextFactory contextFactory,
+    ILogger<CreateOrderCommand> logger
+) : CommandFunction<CreateOrder, Order>( contextFactory, logger ), ICreateOrderCommand
+{
+    protected override FunctionAsync<CreateOrder, Order> CreatePipeline() =>
+        pipelines.Create<CreateOrder, Order>( builder => builder
+            .Pipe( BuildOrder )
+            .CallAsync( SaveOrderAsync )
+        );
 
-:warning: Cancellation, validation failures, and errors in a composed command do not throw through a wrap.
-Check `context.Success` before committing:
+    // ... BuildOrder and SaveOrderAsync
+}
+```
+
+### How the Factory Builds the Pipeline
+
+`pipelines.Create( ... )` returns a pipeline that behaves the same as the one written by hand above. It:
+
+1. Starts a pipeline.
+2. Calls `OnStart` on each profile, which adds the logging hook.
+3. Calls your lambda, which adds `BuildOrder` and `SaveOrderAsync`.
+4. Calls `OnBuild` on each profile, which wraps those steps in the transaction, and the transaction in events.
+5. Builds the pipeline.
+
+When the command executes, the middleware and steps run in this order:
+
+```
+begin transaction
+    log, BuildOrder
+    log, SaveOrderAsync
+commit transaction      (rolls back if a step fails or the command is canceled)
+publish events          (skipped if the transaction did not commit)
+```
+
+A command that needs different middleware injects a different factory, such as an `IReadPipelineFactory` with only
+`LoggingProfile`. For a `CommandProcedure`, call `CreateProcedure` instead of `Create`.
+
+The profile order applies among hooks and among wraps. Hooks always run inside wraps, whatever the order.
+
+See [Dependency Injection](dependency-injection.md#pipeline-profiles) for replacing a profile per environment.
+
+### Handling Errors and Cancellation
+
+These are the two wraps used in the example:
 
 ```csharp
 public static IPipelineBuilder<TStart, TOutput> WithTransaction<TStart, TOutput>(
@@ -400,22 +468,43 @@ public static IPipelineBuilder<TStart, TOutput> WithTransaction<TStart, TOutput>
         return result;
     } );
 }
-```
 
-:warning: A composed command applies its own profiles, so a write command that composes another write
-command begins two transactions. If your data layer does not support nesting, join the open transaction instead.
-
-### Using a Middleware Provider in a Profile
-
-An existing provider can be used as a profile:
-
-```csharp
-public class ProviderProfile( IPipelineMiddlewareProvider provider ) : PipelineProfile
+public static IPipelineBuilder<TStart, TOutput> WithEvents<TStart, TOutput>(
+    this IPipelineBuilder<TStart, TOutput> builder, IEventPublisher events )
 {
-    public override IPipelineStartBuilder<TStart, TStart> OnStart<TStart>(
-        IPipelineStartBuilder<TStart, TStart> builder ) => builder.UseHooks( provider );
+    return builder.WrapAsync( async ( context, argument, next ) =>
+    {
+        var result = await next( context, argument );
 
-    public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>(
-        IPipelineBuilder<TStart, TOutput> builder ) => builder.UseWraps( provider );
+        if ( context.Success )
+            await events.PublishAsync( result );
+
+        return result;
+    } );
 }
 ```
+
+:warning: Always check `context.Success`. Cancellation, validation failures, and errors in a composed command return
+through a wrap normally instead of throwing, so without the check a canceled command would still commit.
+
+| What happens                                    | Transaction                              | Event         |
+| ----------------------------------------------- | ---------------------------------------- | ------------- |
+| All steps succeed                               | Committed                                | Published     |
+| A step throws                                   | Rolled back                              | Not published |
+| The token is canceled before or during a step   | Rolled back, or never begun              | Not published |
+| A step calls `CancelAfter( value )`             | Rolled back, but the value is returned   | Not published |
+| The commit throws or is canceled                | Rolled back                              | Not published |
+| Publishing throws                               | Stays committed; the command has an error | Failed        |
+
+An event can be lost if publishing fails or the command is canceled just after the commit. If that matters, save the
+event in the same transaction and publish it separately (the outbox pattern).
+
+### Composed Commands
+
+A command applies its own profiles even when another command composes it. If a write command composes another write
+command, there are two transactions:
+
+- If the inner command fails or is canceled, both roll back.
+- If the outer command fails after the inner one finishes, the inner write stays committed and its event stays published.
+
+If the writes must succeed or fail together, have your unit of work join the open transaction instead of beginning another.

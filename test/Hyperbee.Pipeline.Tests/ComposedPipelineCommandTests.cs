@@ -7,218 +7,164 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Hyperbee.Pipeline.Tests;
 
-// Commands that inject a composed factory with the documented transaction profile inside an event profile.
-// Each test asserts the ordered log of what happened: a write must never be committed, or its event
-// published, unless the pipeline succeeded.
+// The CreateOrder example from the docs, written with and without profiles. Both forms must behave the
+// same: the order is committed, and its event published, only when the whole pipeline succeeds.
+//
+// Tests compare the ordered log of what ran. "log" is the logging hook, which runs before each step.
 
 [TestClass]
 public class ComposedPipelineCommandTests
 {
-    // Success
+    private const bool WithProfiles = true;
+    private const bool WithoutProfiles = false;
+
+    // One command, both forms
 
     [TestMethod]
-    public async Task Command_should_commit_then_publish_when_successful()
+    [DataRow( WithProfiles )]
+    [DataRow( WithoutProfiles )]
+    public async Task Command_should_commit_then_publish_when_successful( bool useProfiles )
     {
-        using var test = new TestScope();
+        using var test = new TestScope( useProfiles );
 
         var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ) );
 
         Assert.IsTrue( result.Context.Success );
         Assert.AreEqual( new Order( "a" ), result.Result );
-        test.AssertLog( "begin", "build", "save", "commit", "publish" );
+        test.AssertLog( "begin, log, build, log, save, commit, publish" );
     }
 
     [TestMethod]
-    public async Task Procedure_should_commit_then_publish_when_successful()
+    [DataRow( WithProfiles, "build", "begin, log, build, rollback" )]
+    [DataRow( WithoutProfiles, "build", "begin, log, build, rollback" )]
+    [DataRow( WithProfiles, "save", "begin, log, build, log, save, rollback" )]
+    [DataRow( WithoutProfiles, "save", "begin, log, build, log, save, rollback" )]
+    [DataRow( WithProfiles, "commit", "begin, log, build, log, save, commit, rollback" )]
+    [DataRow( WithoutProfiles, "commit", "begin, log, build, log, save, commit, rollback" )]
+    public async Task Command_should_roll_back_and_not_publish_when_error( bool useProfiles, string failAt, string expected )
     {
-        using var test = new TestScope();
-
-        var result = await test.Get<ICancelOrderCommand>().ExecuteAsync( "a" );
-
-        Assert.IsTrue( result.Context.Success );
-        test.AssertLog( "begin", "delete", "commit", "publish" );
-    }
-
-    // Errors
-
-    [TestMethod]
-    public async Task Command_should_roll_back_when_step_throws()
-    {
-        using var test = new TestScope();
-        test.On["save"] = _ => throw new InvalidOperationException( "save failed" );
+        using var test = new TestScope( useProfiles );
+        test.On[failAt] = _ => throw new InvalidOperationException( failAt );
 
         var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ) );
 
+        Assert.IsFalse( result.Context.Success );
         Assert.IsInstanceOfType<InvalidOperationException>( result.Context.Exception );
         Assert.IsNull( result.Result );
-        test.AssertLog( "begin", "build", "save", "rollback" );
+        test.AssertLog( expected );
     }
 
     [TestMethod]
-    public async Task Command_should_not_publish_when_commit_throws()
+    [DataRow( WithProfiles )]
+    [DataRow( WithoutProfiles )]
+    public async Task Command_should_report_error_but_keep_commit_when_publish_throws( bool useProfiles )
     {
-        using var test = new TestScope();
-        test.On["committing"] = _ => throw new InvalidOperationException( "commit failed" );
+        // documented limitation: events are published after the transaction has committed
+        using var test = new TestScope( useProfiles );
+        test.On["publish"] = _ => throw new InvalidOperationException( "publish" );
 
         var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ) );
 
+        Assert.IsFalse( result.Context.Success );
         Assert.IsInstanceOfType<InvalidOperationException>( result.Context.Exception );
-        test.AssertLog( "begin", "build", "save", "rollback" );
+        test.AssertLog( "begin, log, build, log, save, commit, publish" );
+    }
+
+    // Canceling during "save", the last step, matters most: the step returns normally, so nothing throws
+    // through the transaction and only its context.Success check prevents the commit.
+
+    [TestMethod]
+    [DataRow( WithProfiles, "build", "begin, log, build, rollback" )]
+    [DataRow( WithoutProfiles, "build", "begin, log, build, rollback" )]
+    [DataRow( WithProfiles, "save", "begin, log, build, log, save, rollback" )]
+    [DataRow( WithoutProfiles, "save", "begin, log, build, log, save, rollback" )]
+    [DataRow( WithProfiles, "commit", "begin, log, build, log, save, commit, rollback" )]
+    [DataRow( WithoutProfiles, "commit", "begin, log, build, log, save, commit, rollback" )]
+    public async Task Command_should_roll_back_and_not_publish_when_token_is_canceled( bool useProfiles, string cancelAt, string expected )
+    {
+        using var test = new TestScope( useProfiles );
+        using var cts = new CancellationTokenSource();
+        test.On[cancelAt] = _ => cts.Cancel();
+
+        var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ), cts.Token );
+
+        Assert.IsFalse( result.Context.Success );
+        Assert.IsTrue( result.Context.IsCanceled );
+        test.AssertLog( expected );
     }
 
     [TestMethod]
-    public async Task Procedure_should_roll_back_when_step_throws()
+    [DataRow( WithProfiles )]
+    [DataRow( WithoutProfiles )]
+    public async Task Command_should_not_begin_transaction_when_token_is_already_canceled( bool useProfiles )
     {
-        using var test = new TestScope();
-        test.On["delete"] = _ => throw new InvalidOperationException( "delete failed" );
-
-        var result = await test.Get<ICancelOrderCommand>().ExecuteAsync( "a" );
-
-        Assert.IsInstanceOfType<InvalidOperationException>( result.Context.Exception );
-        test.AssertLog( "begin", "delete", "rollback" );
-    }
-
-    // Cancellation
-
-    [TestMethod]
-    public async Task Command_should_not_run_steps_when_token_is_already_canceled()
-    {
-        using var test = new TestScope();
+        using var test = new TestScope( useProfiles );
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
         var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ), cts.Token );
 
-        Assert.IsTrue( result.Context.IsCanceled );
         Assert.IsFalse( result.Context.Success );
-        test.AssertLog(); // the unit of work observes the token, so no transaction begins
-    }
-
-    [TestMethod]
-    public async Task Command_should_roll_back_and_skip_remaining_steps_when_token_is_canceled_between_steps()
-    {
-        using var test = new TestScope();
-        using var cts = new CancellationTokenSource();
-        test.On["build"] = _ => cts.Cancel();
-
-        var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ), cts.Token );
-
         Assert.IsTrue( result.Context.IsCanceled );
-        Assert.IsFalse( result.Context.IsError );
-        test.AssertLog( "begin", "build", "rollback" );
+        test.AssertLog( "" );
     }
 
     [TestMethod]
-    public async Task Command_should_roll_back_when_token_is_canceled_during_last_step()
+    [DataRow( WithProfiles )]
+    [DataRow( WithoutProfiles )]
+    public async Task Command_should_return_value_but_roll_back_when_step_cancels_with_value( bool useProfiles )
     {
-        // the last step returns normally, so nothing throws through the transaction wrap
-        using var test = new TestScope();
-        using var cts = new CancellationTokenSource();
-        test.On["save"] = _ => cts.Cancel();
-
-        var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ), cts.Token );
-
-        Assert.IsTrue( result.Context.IsCanceled );
-        Assert.IsFalse( result.Context.IsError );
-        test.AssertLog( "begin", "build", "save", "rollback" );
-    }
-
-    [TestMethod]
-    public async Task Command_should_roll_back_when_step_throws_for_canceled_token()
-    {
-        using var test = new TestScope();
-        using var cts = new CancellationTokenSource();
-        test.On["save"] = context =>
-        {
-            cts.Cancel();
-            context.CancellationToken.ThrowIfCancellationRequested();
-        };
-
-        var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ), cts.Token );
-
-        Assert.IsTrue( result.Context.IsCanceled );
-        Assert.IsInstanceOfType<OperationCanceledException>( result.Context.Exception );
-        test.AssertLog( "begin", "build", "save", "rollback" );
-    }
-
-    [TestMethod]
-    public async Task Command_should_roll_back_when_token_is_canceled_while_committing()
-    {
-        // cancellation arrives after the context.Success check
-        using var test = new TestScope();
-        using var cts = new CancellationTokenSource();
-        test.On["committing"] = _ => cts.Cancel();
-
-        var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ), cts.Token );
-
-        Assert.IsTrue( result.Context.IsCanceled );
-        test.AssertLog( "begin", "build", "save", "rollback" );
-    }
-
-    [TestMethod]
-    public async Task Command_should_roll_back_and_return_value_when_step_cancels_with_value()
-    {
-        using var test = new TestScope();
+        using var test = new TestScope( useProfiles );
         test.On["save"] = context => context.CancelAfter( new Order( "existing" ) );
 
         var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ) );
 
+        Assert.IsFalse( result.Context.Success );
         Assert.IsTrue( result.Context.IsCanceled );
         Assert.AreEqual( new Order( "existing" ), result.Result );
-        test.AssertLog( "begin", "build", "save", "rollback" );
+        test.AssertLog( "begin, log, build, log, save, rollback" );
     }
 
+    // Substituting a profile changes the middleware without changing the command or the factory
+
     [TestMethod]
-    public async Task Procedure_should_roll_back_when_token_is_canceled_during_last_step()
+    public async Task Command_should_use_substituted_profile()
     {
-        using var test = new TestScope();
-        using var cts = new CancellationTokenSource();
-        test.On["delete"] = _ => cts.Cancel();
+        using var test = new TestScope( configure: services => services.AddScoped<EventsProfile, NoEventsProfile>() );
 
-        var result = await test.Get<ICancelOrderCommand>().ExecuteAsync( "a", cts.Token );
+        var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ) );
 
-        Assert.IsTrue( result.Context.IsCanceled );
-        test.AssertLog( "begin", "delete", "rollback" );
+        Assert.IsTrue( result.Context.Success );
+        test.AssertLog( "begin, log, build, log, save, commit" );
     }
 
-    // Composed commands: each command applies its own profiles
+    // A command that composes another command: each applies its own profiles
 
     [TestMethod]
-    public async Task Composed_command_should_apply_profiles_of_each_command()
+    public async Task Composed_command_should_commit_and_publish_for_each_command_when_successful()
     {
         using var test = new TestScope();
 
         var result = await test.Get<ICheckoutCommand>().ExecuteAsync( new CreateOrder( "a" ) );
 
         Assert.IsTrue( result.Context.Success );
-        test.AssertLog( "begin", "begin", "build", "save", "commit", "publish", "ship", "commit", "publish" );
+        test.AssertLog( "begin, log, begin, log, build, log, save, commit, publish, log, ship, commit, publish" );
     }
 
     [TestMethod]
-    public async Task Composed_command_should_roll_back_both_when_inner_throws()
+    [DataRow( true, "begin, log, begin, log, build, log, save, rollback, rollback" )]
+    [DataRow( false, "begin, log, begin, log, build, log, save, rollback, log, ship, rollback" )]
+    public async Task Composed_command_should_roll_back_both_when_inner_throws( bool haltOnError, string expected )
     {
-        // the inner command captures the exception, so nothing throws through the outer transaction wrap
-        using var test = new TestScope();
-        test.On["save"] = _ => throw new InvalidOperationException( "save failed" );
+        // the inner command records the exception on the shared context instead of throwing to the outer one
+        using var test = new TestScope( haltOnError: haltOnError );
+        test.On["save"] = _ => throw new InvalidOperationException( "save" );
 
         var result = await test.Get<ICheckoutCommand>().ExecuteAsync( new CreateOrder( "a" ) );
 
+        Assert.IsFalse( result.Context.Success );
         Assert.IsInstanceOfType<InvalidOperationException>( result.Context.Exception );
-        test.AssertLog( "begin", "begin", "build", "save", "rollback", "rollback" );
-    }
-
-    [TestMethod]
-    public async Task Composed_command_should_roll_back_both_when_inner_throws_and_HaltOnError_is_false()
-    {
-        // the outer pipeline keeps running, but the failure is still recorded on the shared context
-        using var test = new TestScope( haltOnError: false );
-        test.On["save"] = _ => throw new InvalidOperationException( "save failed" );
-
-        var result = await test.Get<ICheckoutCommand>().ExecuteAsync( new CreateOrder( "a" ) );
-
-        Assert.IsTrue( result.Context.IsError );
-        Assert.IsFalse( result.Context.IsCanceled );
-        test.AssertLog( "begin", "begin", "build", "save", "rollback", "ship", "rollback" );
+        test.AssertLog( expected );
     }
 
     [TestMethod]
@@ -230,169 +176,49 @@ public class ComposedPipelineCommandTests
 
         var result = await test.Get<ICheckoutCommand>().ExecuteAsync( new CreateOrder( "a" ), cts.Token );
 
+        Assert.IsFalse( result.Context.Success );
         Assert.IsTrue( result.Context.IsCanceled );
-        test.AssertLog( "begin", "begin", "build", "save", "rollback", "rollback" );
+        test.AssertLog( "begin, log, begin, log, build, log, save, rollback, rollback" );
     }
 
     [TestMethod]
     public async Task Composed_command_should_keep_inner_commit_when_outer_throws_later()
     {
-        // known limitation: the inner transaction is independent unless the data layer joins the open one
+        // documented limitation: the inner transaction is independent unless the data layer joins the open one
         using var test = new TestScope();
-        test.On["ship"] = _ => throw new InvalidOperationException( "ship failed" );
+        test.On["ship"] = _ => throw new InvalidOperationException( "ship" );
 
         var result = await test.Get<ICheckoutCommand>().ExecuteAsync( new CreateOrder( "a" ) );
 
-        Assert.IsTrue( result.Context.IsError );
-        test.AssertLog( "begin", "begin", "build", "save", "commit", "publish", "ship", "rollback" );
+        Assert.IsFalse( result.Context.Success );
+        test.AssertLog( "begin, log, begin, log, build, log, save, commit, publish, log, ship, rollback" );
     }
-
-    // Test scope
-
-    private sealed class TestScope : IDisposable
-    {
-        private readonly ServiceProvider _root;
-        private readonly IServiceScope _scope;
-        private readonly Recorder _recorder = new();
-
-        public TestScope( bool haltOnError = true )
-        {
-            var services = new ServiceCollection();
-            services.AddLogging();
-            services.AddSingleton( _recorder );
-            services.AddSingleton<IPipelineContextFactory>( new TestContextFactory( haltOnError ) );
-            services.AddScoped<UnitOfWork>();
-            services.AddScoped<EventProfile>();
-            services.AddScoped<TransactionProfile>();
-            services.AddScoped<IWritePipelineFactory, WritePipelineFactory>();
-            services.AddTransient<ICreateOrderCommand, CreateOrderCommand>();
-            services.AddTransient<ICancelOrderCommand, CancelOrderCommand>();
-            services.AddTransient<ICheckoutCommand, CheckoutCommand>();
-
-            _root = services.BuildServiceProvider( new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true } );
-            _scope = _root.CreateScope();
-        }
-
-        // behavior to run at a named point
-        public Dictionary<string, Action<IPipelineContext>> On => _recorder.On;
-
-        public T Get<T>() => _scope.ServiceProvider.GetRequiredService<T>();
-
-        public void AssertLog( params string[] expected ) =>
-            Assert.AreEqual( string.Join( ", ", expected ), string.Join( ", ", _recorder.Log ) );
-
-        public void Dispose()
-        {
-            _scope.Dispose();
-            _root.Dispose();
-        }
-    }
-
-    private class Recorder
-    {
-        public List<string> Log { get; } = [];
-        public Dictionary<string, Action<IPipelineContext>> On { get; } = [];
-
-        public void Step( string name, IPipelineContext context )
-        {
-            Log.Add( name );
-            Raise( name, context );
-        }
-
-        public void Raise( string name, IPipelineContext context = null )
-        {
-            if ( On.TryGetValue( name, out var action ) )
-                action( context );
-        }
-    }
-
-    // avoids the shared PipelineContextFactory.Instance, which other tests reset
-    private class TestContextFactory( bool haltOnError ) : IPipelineContextFactory
-    {
-        public IPipelineContext Create( ILogger logger, CancellationToken cancellation = default ) =>
-            new PipelineContext( cancellation ) { Logger = logger, HaltOnError = haltOnError };
-    }
-
-    // Profiles
-
-    private class UnitOfWork( Recorder recorder )
-    {
-        public Task<Transaction> BeginAsync( CancellationToken cancellation )
-        {
-            cancellation.ThrowIfCancellationRequested();
-            recorder.Log.Add( "begin" );
-            return Task.FromResult( new Transaction( recorder ) );
-        }
-    }
-
-    private class Transaction( Recorder recorder ) : IAsyncDisposable
-    {
-        private bool _committed;
-
-        public Task CommitAsync( CancellationToken cancellation )
-        {
-            recorder.Raise( "committing" );
-            cancellation.ThrowIfCancellationRequested();
-            recorder.Log.Add( "commit" );
-            _committed = true;
-            return Task.CompletedTask;
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            if ( !_committed )
-                recorder.Log.Add( "rollback" );
-
-            return default;
-        }
-    }
-
-    // the transaction middleware from docs/site/middleware.md
-    private class TransactionProfile( UnitOfWork unitOfWork ) : PipelineProfile
-    {
-        public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder ) =>
-            builder.WrapAsync( async ( context, argument, next ) =>
-            {
-                await using var transaction = await unitOfWork.BeginAsync( context.CancellationToken );
-
-                var result = await next( context, argument );
-
-                if ( context.Success )
-                    await transaction.CommitAsync( context.CancellationToken );
-
-                return result;
-            } );
-    }
-
-    private class EventProfile( Recorder recorder ) : PipelineProfile
-    {
-        public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder ) =>
-            builder.WrapAsync( async ( context, argument, next ) =>
-            {
-                var result = await next( context, argument );
-
-                if ( context.Success )
-                    recorder.Log.Add( "publish" );
-
-                return result;
-            } );
-    }
-
-    private interface IWritePipelineFactory : IPipelineFactory;
-
-    private class WritePipelineFactory( EventProfile events, TransactionProfile transaction )
-        : ComposedPipelineFactory( events, transaction ), IWritePipelineFactory;
 
     // Commands
 
-    private record CreateOrder( string Name );
+    public record CreateOrder( string Name );
 
-    private record Order( string Name );
+    public record Order( string Name );
 
-    private interface ICreateOrderCommand : ICommandFunction<CreateOrder, Order>;
+    public interface ICreateOrderCommand : ICommandFunction<CreateOrder, Order>;
+
+    private class CreateOrderSteps( Recorder recorder )
+    {
+        public Order BuildOrder( IPipelineContext context, CreateOrder request )
+        {
+            recorder.Record( "build", context );
+            return new Order( request.Name );
+        }
+
+        public async Task SaveOrderAsync( IPipelineContext context, Order order )
+        {
+            await Task.Yield();
+            recorder.Record( "save", context );
+        }
+    }
 
     private class CreateOrderCommand(
-        Recorder recorder,
+        CreateOrderSteps steps,
         IWritePipelineFactory pipelines,
         IPipelineContextFactory contextFactory,
         ILogger<CreateOrderCommand> logger
@@ -400,45 +226,30 @@ public class ComposedPipelineCommandTests
     {
         protected override FunctionAsync<CreateOrder, Order> CreatePipeline() =>
             pipelines.Create<CreateOrder, Order>( builder => builder
-                .Pipe( BuildOrder )
-                .CallAsync( SaveOrderAsync )
+                .Pipe( steps.BuildOrder )
+                .CallAsync( steps.SaveOrderAsync )
             );
-
-        private Order BuildOrder( IPipelineContext context, CreateOrder request )
-        {
-            recorder.Step( "build", context );
-            return new Order( request.Name );
-        }
-
-        private async Task SaveOrderAsync( IPipelineContext context, Order order )
-        {
-            await Task.Yield();
-            recorder.Step( "save", context );
-        }
     }
 
-    private interface ICancelOrderCommand : ICommandProcedure<string>;
-
-    private class CancelOrderCommand(
+    private class CreateOrderWithoutProfilesCommand(
+        CreateOrderSteps steps,
         Recorder recorder,
-        IWritePipelineFactory pipelines,
         IPipelineContextFactory contextFactory,
-        ILogger<CancelOrderCommand> logger
-    ) : CommandProcedure<string>( contextFactory, logger ), ICancelOrderCommand
+        ILogger<CreateOrderWithoutProfilesCommand> logger
+    ) : CommandFunction<CreateOrder, Order>( contextFactory, logger ), ICreateOrderCommand
     {
-        protected override ProcedureAsync<string> CreatePipeline() =>
-            pipelines.CreateProcedure<string, string>( builder => builder
-                .CallAsync( DeleteOrderAsync )
-            );
-
-        private async Task DeleteOrderAsync( IPipelineContext context, string name )
-        {
-            await Task.Yield();
-            recorder.Step( "delete", context );
-        }
+        protected override FunctionAsync<CreateOrder, Order> CreatePipeline() =>
+            PipelineFactory
+                .Start<CreateOrder>()
+                .WithTestLogging( recorder )
+                .Pipe( steps.BuildOrder )
+                .CallAsync( steps.SaveOrderAsync )
+                .WithTestTransaction( recorder )
+                .WithTestEvents( recorder )
+                .Build();
     }
 
-    private interface ICheckoutCommand : ICommandFunction<CreateOrder, Order>;
+    public interface ICheckoutCommand : ICommandFunction<CreateOrder, Order>;
 
     private class CheckoutCommand(
         Recorder recorder,
@@ -451,7 +262,182 @@ public class ComposedPipelineCommandTests
         protected override FunctionAsync<CreateOrder, Order> CreatePipeline() =>
             pipelines.Create<CreateOrder, Order>( builder => builder
                 .PipeAsync( createOrder )
-                .Call( ( context, _ ) => recorder.Step( "ship", context ) )
+                .Call( ( context, _ ) => recorder.Record( "ship", context ) )
             );
+    }
+
+    // Profiles and factory
+
+    private class LoggingProfile( Recorder recorder ) : PipelineProfile
+    {
+        public override IPipelineStartBuilder<TStart, TStart> OnStart<TStart>( IPipelineStartBuilder<TStart, TStart> builder ) =>
+            builder.WithTestLogging( recorder );
+    }
+
+    private class EventsProfile( Recorder recorder ) : PipelineProfile
+    {
+        public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder ) =>
+            builder.WithTestEvents( recorder );
+    }
+
+    private class NoEventsProfile( Recorder recorder ) : EventsProfile( recorder )
+    {
+        public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder ) => builder;
+    }
+
+    private class TransactionProfile( Recorder recorder ) : PipelineProfile
+    {
+        public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder ) =>
+            builder.WithTestTransaction( recorder );
+    }
+
+    private interface IWritePipelineFactory : IPipelineFactory;
+
+    private class WritePipelineFactory( LoggingProfile logging, EventsProfile events, TransactionProfile transaction )
+        : ComposedPipelineFactory( logging, events, transaction ), IWritePipelineFactory;
+
+    // Test scope
+
+    private sealed class TestScope : IDisposable
+    {
+        private readonly ServiceProvider _root;
+        private readonly IServiceScope _scope;
+        private readonly Recorder _recorder = new();
+
+        public TestScope( bool useProfiles = true, bool haltOnError = true, Action<IServiceCollection> configure = null )
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddSingleton<IPipelineContextFactory>( new TestContextFactory( haltOnError ) );
+            services.AddScoped( _ => _recorder );
+            services.AddScoped<LoggingProfile>();
+            services.AddScoped<EventsProfile>();
+            services.AddScoped<TransactionProfile>();
+            services.AddScoped<IWritePipelineFactory, WritePipelineFactory>();
+            services.AddTransient<CreateOrderSteps>();
+            services.AddTransient<ICheckoutCommand, CheckoutCommand>();
+
+            if ( useProfiles )
+                services.AddTransient<ICreateOrderCommand, CreateOrderCommand>();
+            else
+                services.AddTransient<ICreateOrderCommand, CreateOrderWithoutProfilesCommand>();
+
+            configure?.Invoke( services );
+
+            _root = services.BuildServiceProvider( new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true } );
+            _scope = _root.CreateScope();
+        }
+
+        // behavior to run at a named point
+        public Dictionary<string, Action<IPipelineContext>> On => _recorder.On;
+
+        public T Get<T>() => _scope.ServiceProvider.GetRequiredService<T>();
+
+        public void AssertLog( string expected ) => Assert.AreEqual( expected, string.Join( ", ", _recorder.Log ) );
+
+        public void Dispose()
+        {
+            _scope.Dispose();
+            _root.Dispose();
+        }
+    }
+
+    // avoids the shared PipelineContextFactory.Instance, which other tests reset
+    private class TestContextFactory( bool haltOnError ) : IPipelineContextFactory
+    {
+        public IPipelineContext Create( ILogger logger, CancellationToken cancellation = default ) =>
+            new PipelineContext( cancellation ) { Logger = logger, HaltOnError = haltOnError };
+    }
+}
+
+// Records what ran, and runs any behavior the test attached to that point
+
+internal class Recorder
+{
+    public List<string> Log { get; } = [];
+    public Dictionary<string, Action<IPipelineContext>> On { get; } = [];
+
+    public void Record( string name, IPipelineContext context )
+    {
+        Log.Add( name );
+
+        if ( On.TryGetValue( name, out var action ) )
+            action( context );
+    }
+}
+
+// The middleware from docs/site/middleware.md, writing to a recorder in place of real services
+
+internal static class RecorderMiddleware
+{
+    public static IPipelineStartBuilder<TStart, TOutput> WithTestLogging<TStart, TOutput>(
+        this IPipelineStartBuilder<TStart, TOutput> builder, Recorder recorder )
+    {
+        return builder.HookAsync( async ( context, argument, next ) =>
+        {
+            recorder.Record( "log", context );
+            return await next( context, argument );
+        } );
+    }
+
+    public static IPipelineBuilder<TStart, TOutput> WithTestEvents<TStart, TOutput>(
+        this IPipelineBuilder<TStart, TOutput> builder, Recorder recorder )
+    {
+        return builder.WrapAsync( async ( context, argument, next ) =>
+        {
+            var result = await next( context, argument );
+
+            if ( context.Success )
+                recorder.Record( "publish", context );
+
+            return result;
+        } );
+    }
+
+    public static IPipelineBuilder<TStart, TOutput> WithTestTransaction<TStart, TOutput>(
+        this IPipelineBuilder<TStart, TOutput> builder, Recorder recorder )
+    {
+        return builder.WrapAsync( async ( context, argument, next ) =>
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            await using var transaction = new Transaction( recorder, context );
+
+            var result = await next( context, argument );
+
+            if ( context.Success )
+                transaction.Commit();
+
+            return result;
+        } );
+    }
+
+    // rolls back on dispose unless committed
+    private class Transaction : IAsyncDisposable
+    {
+        private readonly Recorder _recorder;
+        private readonly IPipelineContext _context;
+        private bool _committed;
+
+        public Transaction( Recorder recorder, IPipelineContext context )
+        {
+            _recorder = recorder;
+            _context = context;
+            _recorder.Record( "begin", _context );
+        }
+
+        public void Commit()
+        {
+            _recorder.Record( "commit", _context ); // the attempt, which can fail or be canceled
+            _context.CancellationToken.ThrowIfCancellationRequested();
+            _committed = true;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            if ( !_committed )
+                _recorder.Record( "rollback", _context );
+
+            return default;
+        }
     }
 }

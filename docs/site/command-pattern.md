@@ -172,51 +172,8 @@ The `Create` method applies the provider's hooks after `Start` and wraps before 
 command that uses the provider gets consistent middleware without any extra boilerplate. See
 [Middleware](middleware.md) for more details on `IPipelineMiddlewareProvider`.
 
-## Example 5
-
-Example of commands that inject a pipeline factory composed from profiles. The injected factory selects
-the pattern, so different commands can use different middleware.
-
-```csharp
-public interface ICreateOrderCommand : ICommandFunction<CreateOrder, Order>;
-
-public class CreateOrderCommand(
-    IWritePipelineFactory pipelines,
-    IPipelineContextFactory contextFactory,
-    ILogger<CreateOrderCommand> logger
-) : CommandFunction<CreateOrder, Order>( contextFactory, logger ), ICreateOrderCommand
-{
-    protected override FunctionAsync<CreateOrder, Order> CreatePipeline() =>
-        pipelines.Create<CreateOrder, Order>( builder => builder
-            .Pipe( BuildOrder )
-            .CallAsync( SaveOrderAsync )
-        );
-
-    // ... step methods
-}
-```
-
-A procedure uses `CreateProcedure`. The second type argument is the output of the last step, which is discarded:
-
-```csharp
-public interface ICancelOrderCommand : ICommandProcedure<Guid>;
-
-public class CancelOrderCommand(
-    IWritePipelineFactory pipelines,
-    IPipelineContextFactory contextFactory,
-    ILogger<CancelOrderCommand> logger
-) : CommandProcedure<Guid>( contextFactory, logger ), ICancelOrderCommand
-{
-    protected override ProcedureAsync<Guid> CreatePipeline() =>
-        pipelines.CreateProcedure<Guid, Guid>( builder => builder
-            .CallAsync( CancelOrderAsync )
-        );
-
-    // ... step methods
-}
-```
-
-See [Pipeline Profiles](middleware.md#pipeline-profiles) for how to define `IWritePipelineFactory` and its profiles.
+To give different commands different middleware, inject a pipeline factory composed from profiles instead. See
+[Pipeline Profiles](middleware.md#pipeline-profiles) for a command written with and without them.
 
 ## Composing Commands into Pipelines
 
