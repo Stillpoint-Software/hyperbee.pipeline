@@ -30,6 +30,7 @@ Some key features are:
 - Middleware
 - Hooks and Wraps
 - Middleware providers for cross-cutting concerns
+- Pipeline profiles for composing middleware per command pattern
 - Conditional flows
 - Loops
 - Parallel processing
@@ -120,6 +121,25 @@ var command = PipelineFactory.Create<string, string>( middlewareProvider, builde
 ```
 
 For explicit control, use `UseHooks` and `UseWraps` builder extensions. See [Middleware](middleware.md)
+for details.
+
+## Pipeline Profiles
+
+When commands need different combinations of middleware, define a `PipelineProfile` per concern and compose
+them in an injectable factory. Commands choose a pattern by the factory they inject:
+
+```csharp
+public class WritePipelineFactory( TracingProfile tracing, EventingProfile eventing, DbProfile db )
+    : ComposedPipelineFactory( tracing, eventing, db ), IWritePipelineFactory; // first = outermost
+
+// in a command
+_pipelines.Create<CreateOrder, Order>( builder => builder
+    .Pipe( BuildOrder )
+    .CallAsync( SaveOrderAsync )
+);
+```
+
+See [Pipeline Profiles](middleware.md#pipeline-profiles)
 for details.
 
 ## Pipeline of Pipelines
