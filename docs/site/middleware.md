@@ -329,7 +329,7 @@ See [Commands](command-pattern.md) for an example of using `Create` inside a com
 ## Pipeline Profiles
 
 A middleware provider applies the same middleware to every pipeline that uses it. When some commands need different
-middleware than others, use pipeline profiles instead. A profile defines a single concern, and a pipeline factory combines
-the profiles that a group of commands needs.
+middleware than others, use pipeline profiles instead. A profile defines the middleware for a kind of command, and a
+pipeline factory combines the profiles that a command needs.
 
 See [Pipeline Profiles](pipeline-profiles.md) for details.

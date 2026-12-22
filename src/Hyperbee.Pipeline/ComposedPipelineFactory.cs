@@ -5,7 +5,8 @@
 /// </summary>
 /// <remarks>
 /// The first profile is the outermost. Order applies among hooks and among wraps; hooks always run
-/// inside wraps, because hooks surround each step and wraps surround the whole pipeline.
+/// inside wraps, because hooks surround each step and wraps surround the whole pipeline. Within a
+/// profile the last wrap added is the outermost, as in any other pipeline.
 /// </remarks>
 public abstract class ComposedPipelineFactory : IPipelineFactory
 {

@@ -7,7 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Hyperbee.Pipeline.Tests;
 
-// The CreateOrder example from the docs, written with and without profiles. Both forms must behave the
+// One command, written with and without profiles, with a transaction inside events. Both forms must behave the
 // same: the order is committed, and its event published, only when the whole pipeline succeeds.
 //
 // Tests compare the ordered log of what ran. "log" is the logging hook, which runs before each step.
@@ -59,7 +59,7 @@ public class ComposedPipelineCommandTests
     [DataRow( WithoutProfiles )]
     public async Task Command_should_report_error_but_keep_commit_when_publish_throws( bool useProfiles )
     {
-        // documented limitation: events are published after the transaction has committed
+        // events are published after the transaction has committed
         using var test = new TestScope( useProfiles );
         test.On["publish"] = _ => throw new InvalidOperationException( "publish" );
 
@@ -366,7 +366,7 @@ internal class Recorder
     }
 }
 
-// The middleware from docs/site/pipeline-profiles.md, writing to a recorder in place of real services
+// Middleware like that in docs/site/pipeline-profiles.md, writing to a recorder in place of real services
 
 internal static class RecorderMiddleware
 {

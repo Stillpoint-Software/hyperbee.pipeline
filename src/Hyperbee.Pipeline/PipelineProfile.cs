@@ -1,10 +1,11 @@
 ﻿namespace Hyperbee.Pipeline;
 
 /// <summary>
-/// A single cross-cutting concern (transactions, eventing, tracing, etc.) that can be composed
+/// Reusable middleware for a kind of command (default, database, HTTP, etc.) that can be composed
 /// into pipelines by an <see cref="IPipelineFactory"/>.
 /// </summary>
 /// <remarks>
+/// A profile can add one piece of middleware or several.
 /// Override <see cref="OnStart{TStart}"/> to add hooks that surround each step, and
 /// <see cref="OnBuild{TStart, TOutput}"/> to add wraps that surround the whole pipeline. Both receive
 /// the typed builder, so existing builder extension methods can be used directly. Profiles are resolved
@@ -21,7 +22,7 @@ public abstract class PipelineProfile
     public virtual IPipelineStartBuilder<TStart, TStart> OnStart<TStart>( IPipelineStartBuilder<TStart, TStart> builder ) => builder;
 
     /// <summary>
-    /// Called after all steps are added. Use this to add wraps.
+    /// Called after all steps are added. Use this to add wraps; the last wrap added is the outermost.
     /// </summary>
     /// <typeparam name="TStart">The input type of the pipeline.</typeparam>
     /// <typeparam name="TOutput">The output type of the pipeline.</typeparam>

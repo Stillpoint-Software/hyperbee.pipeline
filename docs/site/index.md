@@ -126,8 +126,8 @@ for details.
 
 ## Pipeline Profiles
 
-When many commands need the same middleware, define each concern once as a `PipelineProfile` and compose the profiles
-in an injectable factory. Commands inject the factory and contain only their own steps.
+When different kinds of commands need different middleware, define the middleware for each kind in a `PipelineProfile` and
+combine the profiles in an injectable factory. Commands inject the factory and only define their own steps.
 
 See [Pipeline Profiles](pipeline-profiles.md) for a command written with and without profiles.
 

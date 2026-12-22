@@ -4,7 +4,7 @@
 /// An injectable factory that creates pipelines with cross-cutting middleware already applied.
 /// </summary>
 /// <remarks>
-/// Derive an interface for each pattern an application needs (e.g. <c>IWritePipelineFactory</c>) and
+/// Derive an interface for each pattern an application needs (e.g. <c>IDatabasePipelineFactory</c>) and
 /// implement it with <see cref="ComposedPipelineFactory"/>. Commands choose a pattern by the factory they inject.
 /// </remarks>
 public interface IPipelineFactory

@@ -99,10 +99,9 @@ See [Pipeline Profiles](pipeline-profiles.md) for how to define them, and how to
 profile per environment.
 
 ```csharp
-services.AddScoped<LoggingProfile>();
-services.AddScoped<EventsProfile>();
-services.AddScoped<TransactionProfile>();
-services.AddScoped<IWritePipelineFactory, WritePipelineFactory>();
+services.AddScoped<DefaultProfile>();
+services.AddScoped<HttpProfile>();
+services.AddScoped<IHttpPipelineFactory, HttpPipelineFactory>();
 ```
 
 ## Result Mapper

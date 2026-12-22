@@ -107,18 +107,17 @@ for details.
 
 ## Pipeline Profiles
 
-Use a `PipelineProfile` to define a single concern (logging, transactions, etc.), and a pipeline factory to combine
-the profiles that a group of commands needs. Commands inject the factory and only define their own steps:
+Use a `PipelineProfile` to define the middleware for a kind of command (HTTP, database, etc.), and a pipeline factory to
+combine the profiles that a command needs. Commands inject the factory and only define their own steps:
 
 ```csharp
-public class WritePipelineFactory( LoggingProfile logging, TransactionProfile transaction )
-    : ComposedPipelineFactory( logging, transaction ), IWritePipelineFactory;
+public class HttpPipelineFactory( DefaultProfile common, HttpProfile http )
+    : ComposedPipelineFactory( common, http ), IHttpPipelineFactory;
 
 // in a command
-return pipelines.Create<CreateOrder, Order>( builder =>
+return pipelines.Create<string, Rate>( builder =>
     builder
-        .Pipe( BuildOrder )
-        .CallAsync( SaveOrderAsync )
+        .PipeAsync( GetRateAsync )
 );
 ```
 
@@ -126,11 +125,11 @@ The factory adds the middleware from each profile around the steps. This is equi
 
 ```csharp
 return PipelineFactory
-    .Start<CreateOrder>()
-    .WithLogging()                  // from LoggingProfile
-    .Pipe( BuildOrder )
-    .CallAsync( SaveOrderAsync )
-    .WithTransaction( unitOfWork )  // from TransactionProfile
+    .Start<string>()
+    .WithLogging()      // from DefaultProfile
+    .PipeAsync( GetRateAsync )
+    .WithRetry( 3 )     // from HttpProfile
+    .WithTiming()       // from DefaultProfile
     .Build();
 ```
 
