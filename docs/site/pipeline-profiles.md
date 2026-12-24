@@ -10,6 +10,9 @@ A [middleware provider](middleware.md#middleware-provider) applies the same midd
 When different kinds of commands need different middleware, you can use a `PipelineProfile` to define the middleware for
 each kind in one place, and a pipeline factory to combine the profiles that a command needs.
 
+The library provides `PipelineProfile` and `ComposedPipelineFactory`, but no profiles of its own. The profiles, factories
+and middleware on this page are examples to use as a starting point for yours.
+
 See [Middleware](middleware.md) for an introduction to hooks and wraps.
 
 ## Defining a Profile
@@ -57,34 +60,41 @@ public class DatabaseProfile( IUnitOfWork unitOfWork ) : PipelineProfile
 
 ## Defining a Pipeline Factory
 
-Extend `ComposedPipelineFactory` and pass it the profiles to apply. The first profile is the outermost:
+Extend `ComposedPipelineFactory` and pass it the profiles to apply. The last profile is the outermost, in the same way as
+chained `Hook` and `Wrap` calls:
 
 ```csharp
-public interface IDefaultPipelineFactory : IPipelineFactory;
-public interface IHttpPipelineFactory : IPipelineFactory;
-public interface IDatabasePipelineFactory : IPipelineFactory;
+public interface IDefaultPipelineFactory : IComposedPipelineFactory;
+public interface IHttpPipelineFactory : IComposedPipelineFactory;
+public interface IDatabasePipelineFactory : IComposedPipelineFactory;
 
 public class DefaultPipelineFactory( DefaultProfile common )
     : ComposedPipelineFactory( common ), IDefaultPipelineFactory;
 
-public class HttpPipelineFactory( DefaultProfile common, HttpProfile http )
-    : ComposedPipelineFactory( common, http ), IHttpPipelineFactory;
+public class HttpPipelineFactory( HttpProfile http, DefaultProfile common )
+    : ComposedPipelineFactory( http, common ), IHttpPipelineFactory;
 
-public class DatabasePipelineFactory( DefaultProfile common, DatabaseProfile database )
-    : ComposedPipelineFactory( common, database ), IDatabasePipelineFactory;
+public class DatabasePipelineFactory( DatabaseProfile database, DefaultProfile common )
+    : ComposedPipelineFactory( database, common ), IDatabasePipelineFactory;
 ```
 
 Register the profiles and the factories with DI:
 
 ```csharp
-services.AddScoped<DefaultProfile>();
-services.AddScoped<HttpProfile>();
-services.AddScoped<DatabaseProfile>();
+services.AddPipelineProfile<DefaultProfile>();
+services.AddPipelineProfile<HttpProfile>();
+services.AddPipelineProfile<DatabaseProfile>();
 
-services.AddScoped<IDefaultPipelineFactory, DefaultPipelineFactory>();
-services.AddScoped<IHttpPipelineFactory, HttpPipelineFactory>();
-services.AddScoped<IDatabasePipelineFactory, DatabasePipelineFactory>();
+services.AddPipelineFactory<IDefaultPipelineFactory, DefaultPipelineFactory>();
+services.AddPipelineFactory<IHttpPipelineFactory, HttpPipelineFactory>();
+services.AddPipelineFactory<IDatabasePipelineFactory, DatabasePipelineFactory>();
 ```
+
+Profiles and factories are transient by default, like commands. Pass a `ServiceLifetime` to change this. A profile that
+does not depend on a scoped service, such as `HttpProfile`, can be a singleton.
+
+:warning: `DatabaseProfile` depends on a scoped `IUnitOfWork`, so a singleton command should not
+inject `IDatabasePipelineFactory`.
 
 Prefer constructor injection for the dependencies of a profile. With `includeAllServices: true`, `context.ServiceProvider`
 is the root container, so it should not be used to resolve scoped services.
@@ -126,9 +136,6 @@ return PipelineFactory
 ```
 
 For a `CommandProcedure`, use `CreateProcedure` instead of `Create`.
-
-:warning: The first profile passed to a factory is the outermost, but inside `OnBuild` the last call is the outermost, as
-in any other pipeline. To move `HttpProfile` into `DefaultProfile`, write `builder.WithRetry( 3 ).WithTiming()`.
 
 :warning: Hooks always run inside wraps, whatever the order of the profiles. The wraps from one profile stay together, so
 the wraps from another profile cannot run between them.
@@ -195,6 +202,10 @@ import: end timing
 If every attempt to fetch fails, or the command is canceled, the pipeline halts and the transaction never begins. If the
 insert fails, the transaction rolls back.
 
+:warning: An error only halts the pipeline when `HaltOnError` is `true`, which is the default. When it is `false`,
+`SaveRateCommand` still runs after a failed fetch, with a `null` rate. Its transaction begins, and then rolls back because
+the context has an error. See [Halt-on-Error](command-pattern.md#halt-on-error-and-the-boundary-model).
+
 Each command applies its own profiles, so the middleware in `DefaultProfile` runs once for each of the three commands.
 
 :warning: Use the default factory for a command that composes other commands. With the database factory,
@@ -210,7 +221,7 @@ Replace a profile by registering a derived class. Commands and factories do not 
 
 ```csharp
 if ( builder.Environment.IsDevelopment() )
-    services.AddScoped<HttpProfile, LocalHttpProfile>();
+    services.AddPipelineProfile<HttpProfile, LocalHttpProfile>();
 ```
 
 To add behavior in only some environments, include a profile that does nothing by default in the factory, and replace it
@@ -260,3 +271,26 @@ public static class PipelineMiddleware
 
 :warning: Always check `context.Success` before committing. Cancellation, validation failures, and errors in a composed
 command do not throw through a wrap, so without the check a canceled command would still commit.
+
+:warning: Each `WaitAll` branch has its own context. If a composed command fails in a branch, or a branch is canceled,
+`context.Success` is still `true` for the transaction, and it commits. Pass the failure on in the reducer:
+
+```csharp
+.WaitAll( builders => builders.Create(
+        builder => builder.PipeAsync( saveRate ),
+        builder => builder.PipeAsync( saveHistory )
+    ),
+    reducer: ( ctx, arg, results ) =>
+    {
+        foreach ( var result in results )
+        {
+            result.Context.ThrowIfError();
+
+            if ( result.Context.IsCanceled )
+                ctx.CancelAfter();
+        }
+
+        return arg;
+    }
+)
+```

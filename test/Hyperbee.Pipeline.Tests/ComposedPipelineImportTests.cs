@@ -10,6 +10,9 @@ namespace Hyperbee.Pipeline.Tests;
 
 // The example from docs/site/pipeline-profiles.md: a command that fetches with retries, a command that saves
 // in a transaction, and a command that composes both. Each uses a different factory.
+//
+// The library does not include any profiles. The ones below are samples to start from: they log what they do, so
+// the tests can check what runs, and in what order, when a command succeeds, fails or is canceled.
 
 [TestClass]
 public class ComposedPipelineImportTests
@@ -40,6 +43,18 @@ public class ComposedPipelineImportTests
         Assert.IsInstanceOfType<HttpRequestException>( result.Context.Exception );
         Assert.IsNull( result.Result );
         Assert.AreEqual( "[ [ get get get ] ]", test.Log );
+    }
+
+    [TestMethod]
+    public async Task Import_should_begin_transaction_but_roll_back_when_fetch_fails_without_halt_on_error()
+    {
+        using var test = new TestScope( haltOnError: false );
+        test.Get = _ => throw new HttpRequestException();
+
+        var result = await test.Resolve<ImportRateCommand>().ExecuteAsync( "USD" );
+
+        Assert.IsFalse( result.Context.Success );
+        Assert.AreEqual( "[ [ get get get ] [ begin insert rollback ] ]", test.Log );
     }
 
     [TestMethod]
@@ -80,7 +95,7 @@ public class ComposedPipelineImportTests
         test.Insert = () => throw new InvalidOperationException();
 
         var save = (ICommandFunction<Rate, SavedRate>) test.Resolve<SaveRateCommand>();
-        var pipeline = test.Resolve<HttpPipelineFactory>().Create<Rate, SavedRate>( builder => builder.PipeAsync( save ) );
+        var pipeline = test.Resolve<IHttpPipelineFactory>().Create<Rate, SavedRate>( builder => builder.PipeAsync( save ) );
 
         var context = new PipelineContext();
         await pipeline( context, new Rate( 1.5m ) );
@@ -89,13 +104,82 @@ public class ComposedPipelineImportTests
         Assert.AreEqual( "[ [ begin insert rollback ] ]", test.Log );
     }
 
+    // Commands in a WaitAll inside a transaction. Each branch has its own context, so the transaction only sees a
+    // failed or canceled branch when the reducer passes it on.
+
+    [TestMethod]
+    [DataRow( "succeed", "commit" )]
+    [DataRow( "throw", "rollback" )]
+    [DataRow( "cancel", "rollback" )]
+    public async Task WaitAll_should_roll_back_when_reducer_passes_on_a_failed_branch( string branch, string expected )
+    {
+        using var test = new TestScope();
+
+        var pipeline = test.Resolve<IDatabasePipelineFactory>().Create<string, string>( builder => builder
+            .WaitAll( builders => builders.Create(
+                    first => first.PipeAsync( Branch( "succeed" ) ),
+                    second => second.PipeAsync( Branch( branch ) )
+                ),
+                reducer: ( context, argument, results ) =>
+                {
+                    foreach ( var result in results )
+                    {
+                        result.Context.ThrowIfError();
+
+                        if ( result.Context.IsCanceled )
+                            context.CancelAfter();
+                    }
+
+                    return argument;
+                } )
+        );
+
+        var context = new PipelineContext();
+        await pipeline( context, "USD" );
+
+        Assert.AreEqual( branch == "succeed", context.Success );
+        Assert.AreEqual( branch == "throw", context.IsError );
+        Assert.AreEqual( $"[ begin {expected} ]", test.Log );
+    }
+
+    [TestMethod]
+    [DataRow( "throw" )]
+    [DataRow( "cancel" )]
+    public async Task WaitAll_should_commit_when_reducer_ignores_a_failed_branch( string branch )
+    {
+        // documented limitation
+        using var test = new TestScope();
+
+        var pipeline = test.Resolve<IDatabasePipelineFactory>().Create<string, string>( builder => builder
+            .WaitAll( builders => builders.Create( first => first.PipeAsync( Branch( branch ) ) ) )
+        );
+
+        var context = new PipelineContext();
+        await pipeline( context, "USD" );
+
+        Assert.IsTrue( context.Success );
+        Assert.AreEqual( "[ begin commit ]", test.Log );
+    }
+
+    private static FunctionAsync<string, string> Branch( string outcome ) =>
+        PipelineFactory.Create<string, string>( builder => builder.Pipe( ( context, argument ) =>
+        {
+            if ( outcome == "throw" )
+                throw new InvalidOperationException();
+
+            if ( outcome == "cancel" )
+                context.CancelAfter();
+
+            return argument;
+        } ) );
+
     // Commands
 
     private record Rate( decimal Value );
 
     private record SavedRate( decimal Value );
 
-    private class FetchRateCommand( TestScope test, HttpPipelineFactory pipelines, IPipelineContextFactory contextFactory, ILogger<FetchRateCommand> logger )
+    private class FetchRateCommand( TestScope test, IHttpPipelineFactory pipelines, IPipelineContextFactory contextFactory, ILogger<FetchRateCommand> logger )
         : CommandFunction<string, Rate>( contextFactory, logger )
     {
         private int _attempts;
@@ -111,7 +195,7 @@ public class ComposedPipelineImportTests
         }
     }
 
-    private class SaveRateCommand( TestScope test, DatabasePipelineFactory pipelines, IPipelineContextFactory contextFactory, ILogger<SaveRateCommand> logger )
+    private class SaveRateCommand( TestScope test, IDatabasePipelineFactory pipelines, IPipelineContextFactory contextFactory, ILogger<SaveRateCommand> logger )
         : CommandFunction<Rate, SavedRate>( contextFactory, logger )
     {
         protected override FunctionAsync<Rate, SavedRate> CreatePipeline() =>
@@ -122,14 +206,14 @@ public class ComposedPipelineImportTests
             await Task.Yield();
             test.Write( "insert" );
             test.Insert();
-            return new SavedRate( rate.Value );
+            return new SavedRate( rate?.Value ?? 0 );
         }
     }
 
     private class ImportRateCommand(
         FetchRateCommand fetchRate,
         SaveRateCommand saveRate,
-        DefaultPipelineFactory pipelines,
+        IDefaultPipelineFactory pipelines,
         IPipelineContextFactory contextFactory,
         ILogger<ImportRateCommand> logger
     ) : CommandFunction<string, SavedRate>( contextFactory, logger )
@@ -138,7 +222,7 @@ public class ComposedPipelineImportTests
             pipelines.Create<string, SavedRate>( builder => builder.PipeAsync( fetchRate ).PipeAsync( saveRate ) );
     }
 
-    // Profiles and factories
+    // Sample profiles and factories
 
     private class DefaultProfile( TestScope test ) : PipelineProfile
     {
@@ -195,11 +279,18 @@ public class ComposedPipelineImportTests
             } );
     }
 
-    private class DefaultPipelineFactory( DefaultProfile common ) : ComposedPipelineFactory( common );
+    private interface IDefaultPipelineFactory : IComposedPipelineFactory;
+    private interface IHttpPipelineFactory : IComposedPipelineFactory;
+    private interface IDatabasePipelineFactory : IComposedPipelineFactory;
 
-    private class HttpPipelineFactory( DefaultProfile common, HttpProfile http ) : ComposedPipelineFactory( common, http );
+    private class DefaultPipelineFactory( DefaultProfile common )
+        : ComposedPipelineFactory( common ), IDefaultPipelineFactory;
 
-    private class DatabasePipelineFactory( DefaultProfile common, DatabaseProfile database ) : ComposedPipelineFactory( common, database );
+    private class HttpPipelineFactory( HttpProfile http, DefaultProfile common )
+        : ComposedPipelineFactory( http, common ), IHttpPipelineFactory;
+
+    private class DatabasePipelineFactory( DatabaseProfile database, DefaultProfile common )
+        : ComposedPipelineFactory( database, common ), IDatabasePipelineFactory;
 
     // Test scope
 
@@ -212,18 +303,18 @@ public class ComposedPipelineImportTests
         public Action Insert { get; set; } = () => { };
         public string Log => string.Join( " ", _log );
 
-        public TestScope()
+        public TestScope( bool haltOnError = true )
         {
             _services = new ServiceCollection()
                 .AddLogging()
                 .AddSingleton( this )
-                .AddSingleton<IPipelineContextFactory, TestContextFactory>()
-                .AddTransient<DefaultProfile>()
-                .AddTransient<HttpProfile>()
-                .AddTransient<DatabaseProfile>()
-                .AddTransient<DefaultPipelineFactory>()
-                .AddTransient<HttpPipelineFactory>()
-                .AddTransient<DatabasePipelineFactory>()
+                .AddSingleton<IPipelineContextFactory>( new TestContextFactory( haltOnError ) )
+                .AddPipelineProfile<DefaultProfile>()
+                .AddPipelineProfile<HttpProfile>()
+                .AddPipelineProfile<DatabaseProfile>()
+                .AddPipelineFactory<IDefaultPipelineFactory, DefaultPipelineFactory>()
+                .AddPipelineFactory<IHttpPipelineFactory, HttpPipelineFactory>()
+                .AddPipelineFactory<IDatabasePipelineFactory, DatabasePipelineFactory>()
                 .AddTransient<FetchRateCommand>()
                 .AddTransient<SaveRateCommand>()
                 .AddTransient<ImportRateCommand>()
@@ -238,9 +329,9 @@ public class ComposedPipelineImportTests
     }
 
     // avoids the shared PipelineContextFactory.Instance, which other tests reset
-    private class TestContextFactory : IPipelineContextFactory
+    private class TestContextFactory( bool haltOnError ) : IPipelineContextFactory
     {
         public IPipelineContext Create( ILogger logger, CancellationToken cancellation = default ) =>
-            new PipelineContext( cancellation ) { Logger = logger };
+            new PipelineContext( cancellation ) { Logger = logger, HaltOnError = haltOnError };
     }
 }

@@ -2,9 +2,10 @@
 
 /// <summary>
 /// Reusable middleware for a kind of command (default, database, HTTP, etc.) that can be composed
-/// into pipelines by an <see cref="IPipelineFactory"/>.
+/// into pipelines by an <see cref="IComposedPipelineFactory"/>.
 /// </summary>
 /// <remarks>
+/// The library does not include any profiles; derive one for each kind of command an application needs.
 /// A profile can add one piece of middleware or several.
 /// Override <see cref="OnStart{TStart}"/> to add hooks that surround each step, and
 /// <see cref="OnBuild{TStart, TOutput}"/> to add wraps that surround the whole pipeline. Both receive

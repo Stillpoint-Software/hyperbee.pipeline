@@ -108,11 +108,12 @@ for details.
 ## Pipeline Profiles
 
 Use a `PipelineProfile` to define the middleware for a kind of command (HTTP, database, etc.), and a pipeline factory to
-combine the profiles that a command needs. Commands inject the factory and only define their own steps:
+combine the profiles that a command needs. Commands inject the factory and only define their own steps. You write the
+profiles for your application; the ones here are examples:
 
 ```csharp
-public class HttpPipelineFactory( DefaultProfile common, HttpProfile http )
-    : ComposedPipelineFactory( common, http ), IHttpPipelineFactory;
+public class HttpPipelineFactory( HttpProfile http, DefaultProfile common )
+    : ComposedPipelineFactory( http, common ), IHttpPipelineFactory;
 
 // in a command
 return pipelines.Create<string, Rate>( builder =>

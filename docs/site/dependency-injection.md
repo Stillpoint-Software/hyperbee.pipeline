@@ -94,15 +94,17 @@ services.AddSingleton<IPipelineMiddlewareProvider, MyMiddlewareProvider>();
 
 ## Pipeline Profiles
 
-Register each profile and factory with DI. Commands inject the factory for the pattern they need.
+Register each of your profiles and factories with DI. Commands inject the factory for the middleware they need.
 See [Pipeline Profiles](pipeline-profiles.md) for how to define them, and how to replace a
 profile per environment.
 
 ```csharp
-services.AddScoped<DefaultProfile>();
-services.AddScoped<HttpProfile>();
-services.AddScoped<IHttpPipelineFactory, HttpPipelineFactory>();
+services.AddPipelineProfile<DefaultProfile>();
+services.AddPipelineProfile<HttpProfile>();
+services.AddPipelineFactory<IHttpPipelineFactory, HttpPipelineFactory>();
 ```
+
+The default lifetime is transient. Pass a `ServiceLifetime` to change it.
 
 ## Result Mapper
 

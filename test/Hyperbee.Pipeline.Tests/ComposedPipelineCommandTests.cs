@@ -7,6 +7,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Hyperbee.Pipeline.Tests;
 
+// An example of the tests to write for your own profiles. The library does not include any profiles; the logging,
+// transaction and events profiles below are samples that record what they do.
+//
 // One command, written with and without profiles, with a transaction inside events. Both forms must behave the
 // same: the order is committed, and its event published, only when the whole pipeline succeeds.
 //
@@ -130,7 +133,7 @@ public class ComposedPipelineCommandTests
     [TestMethod]
     public async Task Command_should_use_substituted_profile()
     {
-        using var test = new TestScope( configure: services => services.AddScoped<EventsProfile, NoEventsProfile>() );
+        using var test = new TestScope( configure: services => services.AddPipelineProfile<EventsProfile, NoEventsProfile>() );
 
         var result = await test.Get<ICreateOrderCommand>().ExecuteAsync( new CreateOrder( "a" ) );
 
@@ -266,7 +269,7 @@ public class ComposedPipelineCommandTests
             );
     }
 
-    // Profiles and factory
+    // Sample profiles and factory
 
     private class LoggingProfile( Recorder recorder ) : PipelineProfile
     {
@@ -291,10 +294,11 @@ public class ComposedPipelineCommandTests
             builder.WithTestTransaction( recorder );
     }
 
-    private interface IWritePipelineFactory : IPipelineFactory;
+    private interface IWritePipelineFactory : IComposedPipelineFactory;
 
-    private class WritePipelineFactory( LoggingProfile logging, EventsProfile events, TransactionProfile transaction )
-        : ComposedPipelineFactory( logging, events, transaction ), IWritePipelineFactory;
+    // events is last, so it is outside the transaction and publishes after the commit
+    private class WritePipelineFactory( LoggingProfile logging, TransactionProfile transaction, EventsProfile events )
+        : ComposedPipelineFactory( logging, transaction, events ), IWritePipelineFactory;
 
     // Test scope
 
@@ -310,10 +314,10 @@ public class ComposedPipelineCommandTests
             services.AddLogging();
             services.AddSingleton<IPipelineContextFactory>( new TestContextFactory( haltOnError ) );
             services.AddScoped( _ => _recorder );
-            services.AddScoped<LoggingProfile>();
-            services.AddScoped<EventsProfile>();
-            services.AddScoped<TransactionProfile>();
-            services.AddScoped<IWritePipelineFactory, WritePipelineFactory>();
+            services.AddPipelineProfile<LoggingProfile>();
+            services.AddPipelineProfile<TransactionProfile>();
+            services.AddPipelineProfile<EventsProfile>();
+            services.AddPipelineFactory<IWritePipelineFactory, WritePipelineFactory>();
             services.AddTransient<CreateOrderSteps>();
             services.AddTransient<ICheckoutCommand, CheckoutCommand>();
 

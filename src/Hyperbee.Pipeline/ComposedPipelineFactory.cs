@@ -4,18 +4,18 @@
 /// Base class for pipeline factories that compose a fixed, ordered list of profiles.
 /// </summary>
 /// <remarks>
-/// The first profile is the outermost. Order applies among hooks and among wraps; hooks always run
-/// inside wraps, because hooks surround each step and wraps surround the whole pipeline. Within a
-/// profile the last wrap added is the outermost, as in any other pipeline.
+/// Profiles are applied in order, so the last profile is the outermost, as with chained <c>Hook</c> and
+/// <c>Wrap</c> calls. Order applies among hooks and among wraps; hooks always run inside wraps, because
+/// hooks surround each step and wraps surround the whole pipeline.
 /// </remarks>
-public abstract class ComposedPipelineFactory : IPipelineFactory
+public abstract class ComposedPipelineFactory : IComposedPipelineFactory
 {
     private readonly PipelineProfile[] _profiles;
 
     /// <summary>
     /// Initializes the factory with the profiles to apply.
     /// </summary>
-    /// <param name="profiles">The profiles to apply, outermost first.</param>
+    /// <param name="profiles">The profiles to apply, outermost last.</param>
     protected ComposedPipelineFactory( params PipelineProfile[] profiles )
     {
         ArgumentNullException.ThrowIfNull( profiles );
@@ -23,8 +23,7 @@ public abstract class ComposedPipelineFactory : IPipelineFactory
         if ( profiles.Any( profile => profile == null ) )
             throw new ArgumentException( "Profiles cannot contain null.", nameof( profiles ) );
 
-        // builders nest later additions outside earlier ones, so apply the outermost profile last
-        _profiles = Enumerable.Reverse( profiles ).ToArray();
+        _profiles = profiles.ToArray();
     }
 
     /// <inheritdoc />
@@ -52,13 +51,16 @@ public abstract class ComposedPipelineFactory : IPipelineFactory
         var start = PipelineFactory.Start<TStart>();
 
         foreach ( var profile in _profiles )
-            start = profile.OnStart( start );
+            start = profile.OnStart( start ) ?? throw NullResult( profile, nameof( PipelineProfile.OnStart ) );
 
-        var builder = configure( start );
+        var builder = PipelineFactory.Configure( start, configure );
 
         foreach ( var profile in _profiles )
-            builder = profile.OnBuild( builder );
+            builder = profile.OnBuild( builder ) ?? throw NullResult( profile, nameof( PipelineProfile.OnBuild ) );
 
         return builder;
     }
+
+    private static InvalidOperationException NullResult( PipelineProfile profile, string method ) =>
+        new( $"Pipeline profile '{profile.GetType().FullName}' returned null from {method}." );
 }
