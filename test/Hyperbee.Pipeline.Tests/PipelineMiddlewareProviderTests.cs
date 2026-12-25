@@ -286,4 +286,62 @@ public class PipelineMiddlewareProviderTests
 
         Assert.AreEqual( "(async)", result );
     }
+
+    [TestMethod]
+    public void Create_should_throw_when_configure_returns_null()
+    {
+        var provider = new TestMiddlewareProvider();
+
+        AssertThrows( () => PipelineFactory.Create<string, string>( _ => null ) );
+        AssertThrows( () => PipelineFactory.Create<string, string>( provider, _ => null ) );
+        AssertThrows( () => PipelineFactory.CreateProcedure<string, string>( _ => null ) );
+        AssertThrows( () => PipelineFactory.CreateProcedure<string, string>( provider, _ => null ) );
+
+        static void AssertThrows( Action action ) =>
+            StringAssert.Contains( Assert.ThrowsExactly<InvalidOperationException>( action ).Message, "configure" );
+    }
+
+    // PipelineFactory.CreateProcedure tests
+
+    [TestMethod]
+    public async Task CreateProcedure_should_run_steps()
+    {
+        var log = "";
+
+        var command = PipelineFactory.CreateProcedure<string, string>( builder =>
+            builder
+                .Pipe( ( ctx, arg ) => arg + "1" )
+                .Call( ( ctx, arg ) => log += arg )
+        );
+
+        await command( new PipelineContext(), "a" );
+
+        Assert.AreEqual( "a1", log );
+    }
+
+    [TestMethod]
+    public async Task CreateProcedure_should_apply_hooks_and_wraps_from_provider()
+    {
+        var log = "";
+
+        var provider = new TestMiddlewareProvider()
+            .AddHook( async ( ctx, arg, next ) => { log += "("; var result = await next( ctx, arg ); log += ")"; return result; } )
+            .AddWrap( async ( ctx, arg, next ) => { log += "["; var result = await next( ctx, arg ); log += "]"; return result; } );
+
+        var command = PipelineFactory.CreateProcedure<string, string>( provider, builder =>
+            builder
+                .Call( ( ctx, arg ) => log += arg )
+        );
+
+        await command( new PipelineContext(), "1" );
+
+        Assert.AreEqual( "[(1)]", log );
+    }
+
+    [TestMethod]
+    public void CreateProcedure_should_throw_when_configure_is_null()
+    {
+        Assert.ThrowsExactly<ArgumentNullException>( () => PipelineFactory.CreateProcedure<string, string>( null ) );
+        Assert.ThrowsExactly<ArgumentNullException>( () => PipelineFactory.CreateProcedure<string, string>( null, null ) );
+    }
 }

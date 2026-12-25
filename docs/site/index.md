@@ -14,6 +14,7 @@ nav_order: 1
 - [Dependency Injection](dependency-injection.md): Registering pipelines and exposing container services.
 - [Validation](validation.md): Validating pipeline inputs, failure types, and consuming validation results inside and outside HTTP.
 - [Middleware](middleware.md): How to use and implement middleware in pipelines.
+- [Pipeline Profiles](pipeline-profiles.md): How to combine middleware for different groups of commands.
 - [Child Pipelines](child-pipeline.md): Composing pipelines from other pipelines.
 - [Extending Pipelines](extending.md): How to add new steps, middleware, or binders.
 - [Advanced Patterns](advanced-patterns.md): Real-world examples combining extension methods, custom binders, and middleware.
@@ -30,6 +31,7 @@ Some key features are:
 - Middleware
 - Hooks and Wraps
 - Middleware providers for cross-cutting concerns
+- Pipeline profiles for composing middleware per command pattern
 - Conditional flows
 - Loops
 - Parallel processing
@@ -121,6 +123,13 @@ var command = PipelineFactory.Create<string, string>( middlewareProvider, builde
 
 For explicit control, use `UseHooks` and `UseWraps` builder extensions. See [Middleware](middleware.md)
 for details.
+
+## Pipeline Profiles
+
+When different kinds of commands need different middleware, define the middleware for each kind in a `PipelineProfile` and
+combine the profiles in an injectable factory. Commands inject the factory and only define their own steps.
+
+See [Pipeline Profiles](pipeline-profiles.md) for a command written with and without profiles.
 
 ## Pipeline of Pipelines
 

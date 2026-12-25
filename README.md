@@ -105,6 +105,38 @@ For explicit control, use `UseHooks` and `UseWraps` builder extensions. See the
 [Middleware documentation](https://stillpoint-software.github.io/hyperbee.pipeline/middleware.html)
 for details.
 
+## Pipeline Profiles
+
+Use a `PipelineProfile` to define the middleware for a kind of command (HTTP, database, etc.), and a pipeline factory to
+combine the profiles that a command needs. Commands inject the factory and only define their own steps. You write the
+profiles for your application; the ones here are examples:
+
+```csharp
+public class HttpPipelineFactory( HttpProfile http, DefaultProfile common )
+    : ComposedPipelineFactory( http, common ), IHttpPipelineFactory;
+
+// in a command
+return pipelines.Create<string, Rate>( builder =>
+    builder
+        .PipeAsync( GetRateAsync )
+);
+```
+
+The factory adds the middleware from each profile around the steps. This is equivalent to:
+
+```csharp
+return PipelineFactory
+    .Start<string>()
+    .WithLogging()      // from DefaultProfile
+    .PipeAsync( GetRateAsync )
+    .WithRetry( 3 )     // from HttpProfile
+    .WithTiming()       // from DefaultProfile
+    .Build();
+```
+
+See the [Pipeline Profiles documentation](https://stillpoint-software.github.io/hyperbee.pipeline/pipeline-profiles.html)
+for details.
+
 ## Pipeline of Pipelines
 
 The `PipelineFactory` library allows you to use pipelines together. Since pipelines are just functions, they can be used 

@@ -92,6 +92,20 @@ automatically. See [Middleware](middleware.md) for details.
 services.AddSingleton<IPipelineMiddlewareProvider, MyMiddlewareProvider>();
 ```
 
+## Pipeline Profiles
+
+Register each of your profiles and factories with DI. Commands inject the factory for the middleware they need.
+See [Pipeline Profiles](pipeline-profiles.md) for how to define them, and how to replace a
+profile per environment.
+
+```csharp
+services.AddPipelineProfile<DefaultProfile>();
+services.AddPipelineProfile<HttpProfile>();
+services.AddPipelineFactory<IHttpPipelineFactory, HttpPipelineFactory>();
+```
+
+The default lifetime is transient. Pass a `ServiceLifetime` to change it.
+
 ## Result Mapper
 
 Subclass `ResultMapper` to apply shared exception-to-HTTP-status mapping across endpoints.

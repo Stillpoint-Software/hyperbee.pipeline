@@ -79,7 +79,7 @@ public class PipelineFactory
     {
         ArgumentNullException.ThrowIfNull( configure );
 
-        return configure( Start<TStart>() )
+        return Configure( Start<TStart>(), configure )
             .Build();
     }
 
@@ -102,8 +102,57 @@ public class PipelineFactory
         var builder = Start<TStart>()
             .UseHooks( provider );
 
-        return configure( builder )
+        return Configure( builder, configure )
             .UseWraps( provider )
             .Build();
+    }
+
+    /// <summary>
+    /// Creates a pipeline that does not return a value by applying a configuration function.
+    /// </summary>
+    /// <typeparam name="TStart">The input type of the pipeline.</typeparam>
+    /// <typeparam name="TOutput">The output type of the last step, which is discarded.</typeparam>
+    /// <param name="configure">A function that configures the pipeline steps.</param>
+    /// <returns>The built pipeline procedure.</returns>
+    public static ProcedureAsync<TStart> CreateProcedure<TStart, TOutput>(
+        Func<IPipelineStartBuilder<TStart, TStart>, IPipelineBuilder<TStart, TOutput>> configure
+    )
+    {
+        ArgumentNullException.ThrowIfNull( configure );
+
+        return Configure( Start<TStart>(), configure )
+            .BuildAsProcedure();
+    }
+
+    /// <summary>
+    /// Creates a pipeline that does not return a value, with middleware from a provider applied automatically.
+    /// Hooks are applied after Start, wraps are applied before Build.
+    /// </summary>
+    /// <typeparam name="TStart">The input type of the pipeline.</typeparam>
+    /// <typeparam name="TOutput">The output type of the last step, which is discarded.</typeparam>
+    /// <param name="provider">The middleware provider supplying hooks and wraps.</param>
+    /// <param name="configure">A function that configures the pipeline steps.</param>
+    /// <returns>The built pipeline procedure.</returns>
+    public static ProcedureAsync<TStart> CreateProcedure<TStart, TOutput>(
+        IPipelineMiddlewareProvider provider,
+        Func<IPipelineStartBuilder<TStart, TStart>, IPipelineBuilder<TStart, TOutput>> configure
+    )
+    {
+        ArgumentNullException.ThrowIfNull( configure );
+
+        var builder = Start<TStart>()
+            .UseHooks( provider );
+
+        return Configure( builder, configure )
+            .UseWraps( provider )
+            .BuildAsProcedure();
+    }
+
+    internal static IPipelineBuilder<TStart, TOutput> Configure<TStart, TOutput>(
+        IPipelineStartBuilder<TStart, TStart> builder,
+        Func<IPipelineStartBuilder<TStart, TStart>, IPipelineBuilder<TStart, TOutput>> configure
+    )
+    {
+        return configure( builder ) ?? throw new InvalidOperationException( $"The '{nameof( configure )}' function returned null." );
     }
 }

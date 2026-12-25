@@ -101,6 +101,7 @@ You would then integrate this binder into your pipeline using a builder or exten
 ## Best Practices
 
 - Prefer extension methods for most customizations.
+- Group middleware that a kind of command needs in a [pipeline profile](pipeline-profiles.md) to reuse it across commands.
 - Use binders only for advanced or structural changes to pipeline flow.
 - Follow the generic type parameter naming conventions described in [Conventions](conventions.md).
 - Keep extension methods and binders well-documented and tested.

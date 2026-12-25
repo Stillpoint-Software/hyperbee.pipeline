@@ -172,6 +172,9 @@ The `Create` method applies the provider's hooks after `Start` and wraps before 
 command that uses the provider gets consistent middleware without any extra boilerplate. See
 [Middleware](middleware.md) for more details on `IPipelineMiddlewareProvider`.
 
+To give different commands different middleware, inject a pipeline factory composed from profiles instead. See
+[Pipeline Profiles](pipeline-profiles.md) for a command written with and without them.
+
 ## Composing Commands into Pipelines
 
 Commands expose their inner pipeline delegate via the `PipelineFunction` property. This allows one command's

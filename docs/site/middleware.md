@@ -322,6 +322,15 @@ var command = PipelineFactory.Create<string, string>( provider, builder =>
 
 This is equivalent to calling `Start`, `UseHooks`, your pipeline steps, `UseWraps`, and `Build`
 manually. The `Create` method is especially useful when many commands share the same provider,
-as it reduces boilerplate and ensures consistent middleware application.
+as it reduces boilerplate and ensures consistent middleware application. For a pipeline that does not return a value, use
+`PipelineFactory.CreateProcedure`.
 
 See [Commands](command-pattern.md) for an example of using `Create` inside a command class.
+
+## Pipeline Profiles
+
+A middleware provider applies the same middleware to every pipeline that uses it. When some commands need different
+middleware than others, use pipeline profiles instead. A profile defines the middleware for a kind of command, and a
+pipeline factory combines the profiles that a command needs.
+
+See [Pipeline Profiles](pipeline-profiles.md) for details.
