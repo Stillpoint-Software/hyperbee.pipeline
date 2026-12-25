@@ -21,6 +21,7 @@
 
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Nullable>enable</Nullable>
     <Authors>Stillpoint Software, Inc.</Authors>
     <Copyright>Stillpoint Software, Inc.</Copyright>

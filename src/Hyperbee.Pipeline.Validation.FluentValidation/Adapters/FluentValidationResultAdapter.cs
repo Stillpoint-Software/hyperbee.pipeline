@@ -4,7 +4,7 @@ using FV = FluentValidation;
 namespace Hyperbee.Pipeline.Validation.FluentValidation;
 
 /// <summary>
-/// Adapts a FluentValidation <see cref="FluentValidation.Results.ValidationResult"/> to <see cref="IValidationResult"/>.
+/// Adapts a FluentValidation <see cref="FV.Results.ValidationResult"/> to <see cref="IValidationResult"/>.
 /// </summary>
 internal class FluentValidationResultAdapter : IValidationResult
 {

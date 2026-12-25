@@ -2,6 +2,11 @@
   <PropertyGroup>
     <!-- Suppress NU1507 (multiple package sources with CPM) -->
     <NoWarn>$(NoWarn);NU1507;MSTEST0001</NoWarn>
+    <!--
+      The packages ship XML documentation. CS1591 flags each public member without a
+      comment, and many have none yet. Broken comments still warn.
+    -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);MSTEST0001</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>

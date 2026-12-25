@@ -32,4 +32,18 @@
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.1" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
   </ItemGroup>
+
+  <!--
+    net10.0 stays on the first 10.0 release of the Microsoft.Extensions packages.
+    These versions become the minimums in the published net10.0 dependency group, so
+    a higher one fails restore with NU1605 in a net10.0 app that references a lower
+    version directly. Do not raise them unless the code needs a newer API. An app
+    still gets any later 10.0.x or 11.x version it asks for.
+  -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageVersion Update="Microsoft.Extensions.Caching.Abstractions" Version="10.0.0" />
+    <PackageVersion Update="Microsoft.Extensions.Caching.Memory" Version="10.0.0" />
+    <PackageVersion Update="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageVersion Update="Microsoft.Extensions.Logging" Version="10.0.0" />
+  </ItemGroup>
 </Project>
