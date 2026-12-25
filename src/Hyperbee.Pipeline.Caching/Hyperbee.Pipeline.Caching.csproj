@@ -29,10 +29,12 @@
     Directory.Build.props). ArgumentNullException.ThrowIfNull is shimmed in
     Internal/NetstandardShims.cs, which compiles into netstandard2.1 only.
 
-    Microsoft.Extensions packages are pinned to 8.0.x on netstandard2.1 alone. That
+    Microsoft.Extensions packages are pinned to 8.0.0 on netstandard2.1 alone. That
     asset exists to serve net8.0 and net9.0 consumers, and the newer packages declare
     no support for either, so a net8.0 consumer would collect a support warning per
-    package on every build. 8.0.x still ships a netstandard2.0 asset. A package that
+    package on every build. 8.0.0 still ships a netstandard2.0 asset. Keep the first
+    8.0 release: a higher minimum fails restore with NU1605 in a net8.0 app that
+    references a lower version directly (see Directory.Packages.props). A package that
     is part of the framework on net10.0 and net11.0, such as System.Text.Json, is
     referenced here for netstandard2.1 only.
   -->
