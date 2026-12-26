@@ -177,6 +177,115 @@ public class PipelineDistributedCachingTests
         Assert.AreEqual( 1, result2 ); // same as previous
     }
 
+    [TestMethod]
+    public async Task Should_NotCacheResult_WhenNestedPipelineIsCanceled()
+    {
+        // Arrange
+        var allowed = false;
+        var calls = 0;
+
+        var command = PipelineFactory
+            .Start<string>()
+            .PipeDistributedCacheAsync( b => b
+                .Call( ( ctx, _ ) =>
+                {
+                    calls++;
+
+                    if ( !allowed )
+                        ctx.CancelAfter();
+                } )
+                .PipeAsync( ComplexAsync )
+                .Pipe( ( ctx, arg ) => $"length {arg}" ) )
+            .Build();
+
+        var factory = CreateContextFactory();
+        var logger = Substitute.For<ILogger>();
+
+        // Act
+        var deniedContext = factory.Create( logger );
+        await command( deniedContext, "test" );
+
+        allowed = true;
+        var result1 = await command( factory.Create( logger ), "test" );
+        var result2 = await command( factory.Create( logger ), "test" );
+
+        // Assert
+        Assert.IsTrue( deniedContext.IsCanceled );
+        Assert.IsNull( deniedContext.Exception );
+        Assert.AreEqual( "length 4", result1 );
+        Assert.AreEqual( "length 4", result2 );
+        Assert.AreEqual( 2, calls ); // the denied call and the first allowed call; the last is a cache hit
+    }
+
+    [TestMethod]
+    public async Task Should_NotCacheResult_WhenCachedCommandIsCanceled()
+    {
+        // Arrange
+        var allowed = false;
+
+        var inner = PipelineFactory
+            .Start<string>()
+            .Call( ( ctx, _ ) =>
+            {
+                if ( !allowed )
+                    ctx.CancelAfter();
+            } )
+            .Pipe( ( ctx, arg ) => $"value {arg}" )
+            .Build();
+
+        var command = PipelineFactory
+            .Start<string>()
+            .PipeDistributedCacheAsync( inner )
+            .Build();
+
+        var factory = CreateContextFactory();
+        var logger = Substitute.For<ILogger>();
+
+        // Act
+        var deniedContext = factory.Create( logger );
+        await command( deniedContext, "test" );
+
+        allowed = true;
+        var result = await command( factory.Create( logger ), "test" );
+
+        // Assert
+        Assert.IsTrue( deniedContext.IsCanceled );
+        Assert.IsNull( deniedContext.Exception );
+        Assert.AreEqual( "value test", result );
+    }
+
+    [TestMethod]
+    public async Task Should_NotCacheResult_WhenCachedCommandFails_WithoutHaltOnError()
+    {
+        // Arrange
+        var fail = true;
+
+        var inner = PipelineFactory
+            .Start<string>()
+            .Pipe( ( ctx, arg ) => fail ? throw new InvalidOperationException( "failed" ) : $"value {arg}" )
+            .Build();
+
+        var command = PipelineFactory
+            .Start<string>()
+            .PipeDistributedCacheAsync( inner )
+            .Build();
+
+        var factory = CreateContextFactory( options: new PipelineOptions { HaltOnError = false } );
+        var logger = Substitute.For<ILogger>();
+
+        // Act
+        var failedContext = factory.Create( logger );
+        await command( failedContext, "test" );
+
+        fail = false;
+        var result = await command( factory.Create( logger ), "test" );
+
+        // Assert
+        Assert.IsInstanceOfType<InvalidOperationException>( failedContext.Exception );
+        Assert.IsFalse( failedContext.IsCanceled );
+        Assert.AreEqual( "value test", result );
+    }
+
     private static Task<int> ComplexAsync( IPipelineContext context, string argument ) =>
         Task.FromResult( argument.Length );
 
@@ -185,7 +294,7 @@ public class PipelineDistributedCachingTests
 
     private static int Complex( IPipelineContext context, string argument ) => argument.Length;
 
-    private static IPipelineContextFactory CreateContextFactory( ISystemClock? clock = null )
+    private static IPipelineContextFactory CreateContextFactory( ISystemClock? clock = null, PipelineOptions? options = null )
     {
         clock ??= new TestSystemClock { UtcNow = DateTimeOffset.UtcNow };
         var container = new ServiceContainer();
@@ -196,19 +305,19 @@ public class PipelineDistributedCachingTests
             ExpirationScanFrequency = TimeSpan.FromMilliseconds( 100 )
         };
 
-        var options = Substitute.For<IOptions<MemoryDistributedCacheOptions>>();
-        options.Value.Returns( cache );
+        var cacheOptions = Substitute.For<IOptions<MemoryDistributedCacheOptions>>();
+        cacheOptions.Value.Returns( cache );
 
         container.AddService(
             typeof( IDistributedCache ),
-            new MemoryDistributedCache( options ) );
+            new MemoryDistributedCache( cacheOptions ) );
 
         container.AddService(
             typeof( PipelineMemoryCacheOptions ),
             new PipelineMemoryCacheOptions()
         );
 
-        return PipelineContextFactory.CreateFactory( container, true );
+        return PipelineContextFactory.CreateFactory( container, true, options );
     }
 
     public class TestSystemClock : ISystemClock
