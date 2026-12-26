@@ -21,11 +21,41 @@ var command = PipelineFactory
     .WithAuth( ValidateClaim )
     .Build();
 
-private async Task<bool> ValidateClaim( IPipelineContext context, string roleValue, ClaimsPrincipal claimsPrincipal )
-    {
-        return claimsPrincipal.HasClaim( x => x.Value == roleValue );
-    }
+private bool ValidateClaim( IPipelineContext context, string roleValue, ClaimsPrincipal claimsPrincipal )
+{
+    return claimsPrincipal.HasClaim( x => x.Value == roleValue );
+}
 ```
+
+The pipeline is canceled when the function returns `false`. `WithAuth()` with no arguments loads the claims principal,
+but does not check any claims.
+
+:warning: The check that `WithAuth` adds is a step, so wraps begin before it. A wrap that returns a cached result skips the
+check. Use `RequireAuth` after all other wraps to run the check first:
+
+```csharp
+var command = PipelineFactory
+    .Start<string>()
+    .PipeAsync( GetReportAsync )
+    .WithCachedResult() // your own wrap
+    .RequireAuth( ( context, argument, claimsPrincipal ) => claimsPrincipal.HasClaim( "Role", "reader" ) )
+    .Build();
+```
+
+In a pipeline profile, use `RequireAuth` in `OnAuthorize`. It then runs before the wraps of every profile:
+
+```csharp
+public class ReaderProfile : PipelineProfile
+{
+    public override IPipelineBuilder<TStart, TOutput> OnAuthorize<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder )
+    {
+        return builder.RequireAuth( ( context, argument, claimsPrincipal ) => claimsPrincipal.HasClaim( "Role", "reader" ) );
+    }
+}
+```
+
+See [Pipeline Profiles](https://github.com/Stillpoint-Software/Hyperbee.Pipeline/blob/main/docs/site/pipeline-profiles.md#checking-claims-in-a-profile)
+for more, including how to cache commands that check claims.
 
 ## Dependency Injection
 

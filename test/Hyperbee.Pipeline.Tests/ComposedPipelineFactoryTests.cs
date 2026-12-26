@@ -96,12 +96,13 @@ public class ComposedPipelineFactoryTests
     }
 
     [TestMethod]
-    [DataRow( true, "OnStart" )]
-    [DataRow( false, "OnBuild" )]
-    public void Create_should_name_the_profile_that_returns_null( bool nullStart, string method )
+    [DataRow( "OnStart" )]
+    [DataRow( "OnBuild" )]
+    [DataRow( "OnAuthorize" )]
+    public void Create_should_name_the_profile_that_returns_null( string method )
     {
         // the null profile is not last, so the next profile must not be the one that fails
-        var factory = new TestFactory( new NullProfile( nullStart ), new MarkProfile( "a" ) );
+        var factory = new TestFactory( new NullProfile( method ), new MarkProfile( "a" ) );
 
         var exception = Assert.ThrowsExactly<InvalidOperationException>( () =>
             factory.Create<string, string>( builder => builder.Pipe( ( ctx, arg ) => arg ) ) );
@@ -178,13 +179,16 @@ public class ComposedPipelineFactoryTests
             second.OnBuild( first.OnBuild( builder ) );
     }
 
-    private class NullProfile( bool nullStart ) : PipelineProfile
+    private class NullProfile( string method ) : PipelineProfile
     {
         public override IPipelineStartBuilder<TStart, TStart> OnStart<TStart>( IPipelineStartBuilder<TStart, TStart> builder ) =>
-            nullStart ? null : builder;
+            method == nameof( OnStart ) ? null : builder;
 
         public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder ) =>
-            nullStart ? builder : null;
+            method == nameof( OnBuild ) ? null : builder;
+
+        public override IPipelineBuilder<TStart, TOutput> OnAuthorize<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder ) =>
+            method == nameof( OnAuthorize ) ? null : builder;
     }
 
     private class MarkProfile( string name ) : PipelineProfile

@@ -53,6 +53,20 @@ var result = await command( factory.Create( logger ), "test" );
 Assert.AreEqual( 104, result );
 ```
 
+:warning: By default the key is only the input, not the user, and a cached result skips the steps inside the cache. Check
+claims before the cache, not inside it:
+
+```csharp
+// not safe: after one allowed call, every caller gets the cached result
+.PipeCacheAsync( b => b.WithAuth( ValidateClaim ).PipeAsync( GetReportAsync ) )
+
+// safe: the check runs on every call
+.WithAuth( ValidateClaim )
+.PipeCacheAsync( GetReportAsync )
+```
+
+If the result depends on the user, also include the user in the key.
+
 ## Distributed Cache
 
 Distributed Caches work in the same way, but requires the registration of a `IDistributedCache`, an optional `ICacheSerializer` serializer (defaults to Json) and only supports `Async` methods
