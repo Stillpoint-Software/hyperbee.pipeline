@@ -21,11 +21,29 @@ var command = PipelineFactory
     .WithAuth( ValidateClaim )
     .Build();
 
-private async Task<bool> ValidateClaim( IPipelineContext context, string roleValue, ClaimsPrincipal claimsPrincipal )
-    {
-        return claimsPrincipal.HasClaim( x => x.Value == roleValue );
-    }
+private bool ValidateClaim( IPipelineContext context, string roleValue, ClaimsPrincipal claimsPrincipal )
+{
+    return claimsPrincipal.HasClaim( x => x.Value == roleValue );
+}
 ```
+
+The pipeline is canceled when the function returns `false`. `WithAuth()` with no arguments loads the claims principal,
+but does not check any claims.
+
+`WithAuth` can also be used in a pipeline profile, to apply the same check to every command that uses the profile:
+
+```csharp
+public class ReaderProfile : PipelineProfile
+{
+    public override IPipelineStartBuilder<TStart, TStart> OnStart<TStart>( IPipelineStartBuilder<TStart, TStart> builder )
+    {
+        return builder.WithAuth( ( context, argument, claimsPrincipal ) => claimsPrincipal.HasClaim( "Role", "reader" ) );
+    }
+}
+```
+
+See [Pipeline Profiles](https://github.com/Stillpoint-Software/Hyperbee.Pipeline/blob/main/docs/site/pipeline-profiles.md#checking-claims-in-a-profile)
+for how the check is ordered with other middleware.
 
 ## Dependency Injection
 

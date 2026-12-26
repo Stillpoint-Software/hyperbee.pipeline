@@ -215,6 +215,32 @@ second transaction. If the outer command then failed, the inner transaction woul
 :warning: `WithRetry` must be applied to the command that makes the request. A composed command records its exception on the
 context instead of throwing it, so a retry around `ImportRateCommand` would never run.
 
+## Checking Claims in a Profile
+
+Use `WithAuth` from `Hyperbee.Pipeline.Auth` in `OnStart` to check claims for every command that uses a profile:
+
+```csharp
+public class ReaderProfile : PipelineProfile
+{
+    public override IPipelineStartBuilder<TStart, TStart> OnStart<TStart>( IPipelineStartBuilder<TStart, TStart> builder )
+    {
+        return builder.WithAuth( ( context, argument, claimsPrincipal ) => claimsPrincipal.HasClaim( "Role", "reader" ) );
+    }
+}
+```
+
+The check is a step that runs once, before the steps of the command. If it returns `false` the pipeline is canceled and
+those steps do not run. When more than one profile checks claims, every check must pass.
+
+Because the check is a step and not a hook:
+
+- Hooks added before it, including those from earlier profiles, surround the check. Hooks added after it only surround
+  the steps that follow. To log the check, put the logging profile before `ReaderProfile`.
+- Wraps begin before it, whatever the order of the profiles. With `DatabaseProfile`, a transaction begins and then rolls
+  back when the check fails.
+
+:warning: A wrap that returns without calling `next`, such as one that returns a cached result, skips the check.
+
 ## Replacing a Profile per Environment
 
 Replace a profile by registering a derived class. Commands and factories do not change:
