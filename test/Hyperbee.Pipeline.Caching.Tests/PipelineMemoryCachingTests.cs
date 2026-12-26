@@ -318,6 +318,70 @@ public class PipelineMemoryCachingTests
         Assert.AreEqual( "value test", result );
     }
 
+    [TestMethod]
+    public async Task Should_NotCacheResult_WhenCachedCommandFails_WithoutHaltOnError_NonAsync()
+    {
+        // Arrange
+        var fail = true;
+
+        var inner = PipelineFactory
+            .Start<string>()
+            .Pipe( ( ctx, arg ) => fail ? throw new InvalidOperationException( "failed" ) : $"value {arg}" )
+            .Build();
+
+        var command = PipelineFactory
+            .Start<string>()
+            .PipeCache( b => b.PipeAsync( inner ) )
+            .Build();
+
+        var factory = CreateContextFactory( options: new PipelineOptions { HaltOnError = false } );
+        var logger = Substitute.For<ILogger>();
+
+        // Act
+        var failedContext = factory.Create( logger );
+        await command( failedContext, "test" );
+
+        fail = false;
+        var result = await command( factory.Create( logger ), "test" );
+
+        // Assert
+        Assert.IsInstanceOfType<InvalidOperationException>( failedContext.Exception );
+        Assert.IsFalse( failedContext.IsCanceled );
+        Assert.AreEqual( "value test", result );
+    }
+
+    [TestMethod]
+    public async Task Should_NotCacheResult_WhenCachedCommandFails_WithoutHaltOnError()
+    {
+        // Arrange
+        var fail = true;
+
+        var inner = PipelineFactory
+            .Start<string>()
+            .Pipe( ( ctx, arg ) => fail ? throw new InvalidOperationException( "failed" ) : $"value {arg}" )
+            .Build();
+
+        var command = PipelineFactory
+            .Start<string>()
+            .PipeCacheAsync( inner )
+            .Build();
+
+        var factory = CreateContextFactory( options: new PipelineOptions { HaltOnError = false } );
+        var logger = Substitute.For<ILogger>();
+
+        // Act
+        var failedContext = factory.Create( logger );
+        await command( failedContext, "test" );
+
+        fail = false;
+        var result = await command( factory.Create( logger ), "test" );
+
+        // Assert
+        Assert.IsInstanceOfType<InvalidOperationException>( failedContext.Exception );
+        Assert.IsFalse( failedContext.IsCanceled );
+        Assert.AreEqual( "value test", result );
+    }
+
     private static Task<int> ComplexAsync( IPipelineContext context, string argument ) =>
         Task.FromResult( argument.Length );
 
@@ -326,7 +390,7 @@ public class PipelineMemoryCachingTests
 
     private static int Complex( IPipelineContext context, string argument ) => argument.Length;
 
-    private static IPipelineContextFactory CreateContextFactory( ISystemClock? clock = null )
+    private static IPipelineContextFactory CreateContextFactory( ISystemClock? clock = null, PipelineOptions? options = null )
     {
         clock ??= new TestSystemClock { UtcNow = DateTimeOffset.UtcNow };
         var container = new ServiceContainer();
@@ -345,7 +409,7 @@ public class PipelineMemoryCachingTests
             new PipelineMemoryCacheOptions()
         );
 
-        return PipelineContextFactory.CreateFactory( container, true );
+        return PipelineContextFactory.CreateFactory( container, true, options );
     }
 
     public class TestSystemClock : ISystemClock

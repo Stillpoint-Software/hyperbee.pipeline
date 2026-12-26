@@ -64,9 +64,9 @@ var command = PipelineFactory
     .Build();
 ```
 
-## Canceled pipelines
+## Canceled and failed pipelines
 
-If the cached function or nested pipeline cancels the context, for example with `Cancel` or a failed validation, its result is not cached. The next call with the same key runs it again.
+If the cached function or nested pipeline cancels the context, for example with `Cancel` or a failed validation, its result is not cached. The same applies when the context has an error, even with `HaltOnError` set to `false`. The next call with the same key runs it again.
 
 ## Dependency Injection
 

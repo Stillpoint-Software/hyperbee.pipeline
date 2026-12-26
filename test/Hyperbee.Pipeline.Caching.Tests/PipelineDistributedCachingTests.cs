@@ -254,6 +254,38 @@ public class PipelineDistributedCachingTests
         Assert.AreEqual( "value test", result );
     }
 
+    [TestMethod]
+    public async Task Should_NotCacheResult_WhenCachedCommandFails_WithoutHaltOnError()
+    {
+        // Arrange
+        var fail = true;
+
+        var inner = PipelineFactory
+            .Start<string>()
+            .Pipe( ( ctx, arg ) => fail ? throw new InvalidOperationException( "failed" ) : $"value {arg}" )
+            .Build();
+
+        var command = PipelineFactory
+            .Start<string>()
+            .PipeDistributedCacheAsync( inner )
+            .Build();
+
+        var factory = CreateContextFactory( options: new PipelineOptions { HaltOnError = false } );
+        var logger = Substitute.For<ILogger>();
+
+        // Act
+        var failedContext = factory.Create( logger );
+        await command( failedContext, "test" );
+
+        fail = false;
+        var result = await command( factory.Create( logger ), "test" );
+
+        // Assert
+        Assert.IsInstanceOfType<InvalidOperationException>( failedContext.Exception );
+        Assert.IsFalse( failedContext.IsCanceled );
+        Assert.AreEqual( "value test", result );
+    }
+
     private static Task<int> ComplexAsync( IPipelineContext context, string argument ) =>
         Task.FromResult( argument.Length );
 
@@ -262,7 +294,7 @@ public class PipelineDistributedCachingTests
 
     private static int Complex( IPipelineContext context, string argument ) => argument.Length;
 
-    private static IPipelineContextFactory CreateContextFactory( ISystemClock? clock = null )
+    private static IPipelineContextFactory CreateContextFactory( ISystemClock? clock = null, PipelineOptions? options = null )
     {
         clock ??= new TestSystemClock { UtcNow = DateTimeOffset.UtcNow };
         var container = new ServiceContainer();
@@ -273,19 +305,19 @@ public class PipelineDistributedCachingTests
             ExpirationScanFrequency = TimeSpan.FromMilliseconds( 100 )
         };
 
-        var options = Substitute.For<IOptions<MemoryDistributedCacheOptions>>();
-        options.Value.Returns( cache );
+        var cacheOptions = Substitute.For<IOptions<MemoryDistributedCacheOptions>>();
+        cacheOptions.Value.Returns( cache );
 
         container.AddService(
             typeof( IDistributedCache ),
-            new MemoryDistributedCache( options ) );
+            new MemoryDistributedCache( cacheOptions ) );
 
         container.AddService(
             typeof( PipelineMemoryCacheOptions ),
             new PipelineMemoryCacheOptions()
         );
 
-        return PipelineContextFactory.CreateFactory( container, true );
+        return PipelineContextFactory.CreateFactory( container, true, options );
     }
 
     public class TestSystemClock : ISystemClock

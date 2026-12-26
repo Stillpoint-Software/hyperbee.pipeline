@@ -78,9 +78,9 @@ public static class PipelineMemoryCacheExtensions
 
                 var result = next( context, argument );
 
-                // a canceled pipeline has no result to share; an entry that is
+                // a canceled or failed pipeline has no result to share; an entry that is
                 // disposed without a value is never added to the cache
-                if ( !context.IsCanceled )
+                if ( !context.IsCanceled && !context.IsError )
                     entry.Value = result;
 
                 return result;
@@ -138,9 +138,9 @@ public static class PipelineMemoryCacheExtensions
 
                 var result = await next( context, argument );
 
-                // a canceled pipeline has no result to share; an entry that is
+                // a canceled or failed pipeline has no result to share; an entry that is
                 // disposed without a value is never added to the cache
-                if ( !context.IsCanceled )
+                if ( !context.IsCanceled && !context.IsError )
                     entry.Value = result;
 
                 return result;

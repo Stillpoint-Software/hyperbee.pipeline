@@ -66,8 +66,8 @@ public static class PipelineDistributedCacheExtensions
 
                 var result = await next( context, argument );
 
-                // a canceled pipeline has no result to share
-                if ( context.IsCanceled )
+                // a canceled or failed pipeline has no result to share
+                if ( context.IsCanceled || context.IsError )
                     return result;
 
                 var binary = await serializer.SerializeAsync( result, context.CancellationToken );
