@@ -30,7 +30,8 @@ public static class PipelineAuthExtensions
     /// <remarks>
     /// Can be used in <see cref="PipelineProfile.OnStart{TStart}"/>. The check is a step, so it runs once, before any step
     /// added after it. Only hooks added before this call surround the check. Wraps surround the whole pipeline,
-    /// so they begin before the check runs.
+    /// so they begin before the check runs, and a wrap that returns a cached result skips it. Use
+    /// <see cref="RequireAuth{TStart, TOutput}"/> to run the check before the wraps.
     /// </remarks>
     /// <typeparam name="TStart">The input type of the pipeline.</typeparam>
     /// <typeparam name="TOutput">The type of the value passed to the check and on to the next step.</typeparam>
@@ -52,6 +53,34 @@ public static class PipelineAuthExtensions
                     context.CancelAfter();
 
             } );
+    }
+
+    /// <summary>
+    /// Adds a wrap that cancels the pipeline, without running it, when <paramref name="validateClaims"/> returns <c>false</c>.
+    /// </summary>
+    /// <remarks>
+    /// Use this in <see cref="PipelineProfile.OnAuthorize{TStart, TOutput}"/>, where the check runs before the wraps of every
+    /// profile. In a chain, call it after all other wraps, because wraps added after it surround the check.
+    /// </remarks>
+    /// <typeparam name="TStart">The input type of the pipeline, which is passed to the check.</typeparam>
+    /// <typeparam name="TOutput">The output type of the pipeline.</typeparam>
+    /// <param name="builder">The pipeline builder.</param>
+    /// <param name="validateClaims">Returns <c>true</c> to continue, or <c>false</c> to cancel the pipeline.</param>
+    /// <returns>The pipeline builder to continue with.</returns>
+    public static IPipelineBuilder<TStart, TOutput> RequireAuth<TStart, TOutput>(
+        this IPipelineBuilder<TStart, TOutput> builder,
+        Func<IPipelineContext, TStart, ClaimsPrincipal, bool> validateClaims )
+    {
+        ArgumentNullException.ThrowIfNull( validateClaims );
+
+        return builder.WrapAsync( async ( context, argument, next ) =>
+        {
+            if ( validateClaims( context, argument, context.GetClaimsPrincipal() ) )
+                return await next( context, argument ).ConfigureAwait( false );
+
+            context.CancelAfter();
+            return default;
+        } );
     }
 
     /// <summary>

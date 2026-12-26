@@ -110,10 +110,82 @@ public class PipelineAuthProfileTests
         CollectionAssert.AreEqual( expected, log );
     }
 
-    private static IPipelineContext CreateContext()
+    [TestMethod]
+    [DataRow( true )]
+    [DataRow( false )]
+    public async Task RequireAuth_should_run_before_a_cache_wrap_in_any_profile_order( bool authFirst )
+    {
+        var cache = new CacheProfile();
+        var auth = new RequireRoleProfile( "reader" );
+
+        var command = (authFirst ? new TestPipelineFactory( auth, cache ) : new TestPipelineFactory( cache, auth ))
+            .Create<string, string>( builder => builder.Pipe( ( _, _ ) => "secret" ) );
+
+        // fill the cache as a principal that has the claim
+        Assert.AreEqual( "secret", await command( CreateContext(), "input" ) );
+        Assert.AreEqual( 1, cache.Count );
+
+        var denied = CreateContext( new ClaimsPrincipal( new ClaimsIdentity() ) );
+
+        Assert.IsNull( await command( denied, "input" ) );
+        Assert.IsTrue( denied.IsCanceled );
+        Assert.IsFalse( denied.IsError );
+    }
+
+    [TestMethod]
+    [DataRow( "reader", "writer" )]
+    [DataRow( "writer", "reader" )]
+    public async Task RequireAuth_should_require_every_profile_check_to_pass( string first, string second )
+    {
+        var ran = false;
+
+        var command = new TestPipelineFactory( new RequireRoleProfile( first ), new RequireRoleProfile( second ) )
+            .CreateProcedure<string, string>( builder => builder.Call( ( _, _ ) => ran = true ) );
+
+        var context = CreateContext();
+        await command( context, "input" );
+
+        Assert.IsFalse( ran );
+        Assert.IsTrue( context.IsCanceled );
+    }
+
+    [TestMethod]
+    [DataRow( "reader", true )]
+    [DataRow( "test", false )]
+    public async Task RequireAuth_should_check_the_pipeline_input_in_a_chain( string input, bool allowed )
+    {
+        var command = PipelineFactory
+            .Start<string>()
+            .Pipe( ( _, argument ) => argument.Length )
+            .RequireAuth( ( _, argument, claimsPrincipal ) => claimsPrincipal.HasClaim( "Role", argument ) )
+            .Build();
+
+        var context = CreateContext();
+        var result = await command( context, input );
+
+        Assert.AreEqual( allowed ? 6 : 0, result );
+        Assert.AreEqual( !allowed, context.IsCanceled );
+    }
+
+    [TestMethod]
+    public async Task RequireAuth_should_fail_closed_when_there_is_no_principal()
+    {
+        var ran = false;
+
+        var command = new TestPipelineFactory( new RequireRoleProfile( "reader" ) )
+            .Create<string, string>( builder => builder.Call( ( _, _ ) => ran = true ) );
+
+        var context = PipelineContextFactory.CreateFactory( new ServiceContainer(), true ).Create( Substitute.For<ILogger>() );
+        await command( context, "input" );
+
+        Assert.IsFalse( ran );
+        Assert.IsTrue( context.IsError );
+    }
+
+    private static IPipelineContext CreateContext( ClaimsPrincipal? claimsPrincipal = null )
     {
         var container = new ServiceContainer();
-        container.AddService( typeof( IClaimsPrincipalAccessor ), new TestClaimsPrincipalAccessor( ClaimsPrincipalFixture.Next() ) );
+        container.AddService( typeof( IClaimsPrincipalAccessor ), new TestClaimsPrincipalAccessor( claimsPrincipal ?? ClaimsPrincipalFixture.Next() ) );
 
         return PipelineContextFactory.CreateFactory( container, true ).Create( Substitute.For<ILogger>() );
     }
@@ -133,6 +205,30 @@ public class PipelineAuthProfileTests
             {
                 log?.Add( "check" );
                 return claimsPrincipal.HasClaim( "Role", role );
+            } );
+    }
+
+    private class RequireRoleProfile( string role ) : PipelineProfile
+    {
+        public override IPipelineBuilder<TStart, TOutput> OnAuthorize<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder ) =>
+            builder.RequireAuth( ( _, _, claimsPrincipal ) => claimsPrincipal.HasClaim( "Role", role ) );
+    }
+
+    private class CacheProfile : PipelineProfile
+    {
+        private readonly Dictionary<object, object> _cache = [];
+
+        public int Count => _cache.Count;
+
+        public override IPipelineBuilder<TStart, TOutput> OnBuild<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder ) =>
+            builder.WrapAsync( async ( context, argument, next ) =>
+            {
+                if ( _cache.TryGetValue( argument!, out var cached ) )
+                    return (TOutput) cached;
+
+                var result = await next( context, argument );
+                _cache[argument!] = result!;
+                return result;
             } );
     }
 

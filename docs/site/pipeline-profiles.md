@@ -17,8 +17,8 @@ See [Middleware](middleware.md) for an introduction to hooks and wraps.
 
 ## Defining a Profile
 
-Extend `PipelineProfile` and override `OnStart` to add hooks, `OnBuild` to add wraps, or both. A profile can add one
-piece of middleware or several. Profiles use the same builder extensions as any other pipeline, and can take
+Extend `PipelineProfile` and override `OnStart` to add hooks, `OnBuild` to add wraps, or both. To check claims, override
+[`OnAuthorize`](#checking-claims-in-a-profile). A profile can add one piece of middleware or several. Profiles use the same builder extensions as any other pipeline, and can take
 dependencies from DI.
 
 In this example every command needs logging and timing, commands that call a third party also need to retry, and commands
@@ -217,29 +217,40 @@ context instead of throwing it, so a retry around `ImportRateCommand` would neve
 
 ## Checking Claims in a Profile
 
-Use `WithAuth` from `Hyperbee.Pipeline.Auth` in `OnStart` to check claims for every command that uses a profile:
+Use `RequireAuth` from `Hyperbee.Pipeline.Auth` in `OnAuthorize` to check claims for every command that uses a profile:
 
 ```csharp
 public class ReaderProfile : PipelineProfile
 {
-    public override IPipelineStartBuilder<TStart, TStart> OnStart<TStart>( IPipelineStartBuilder<TStart, TStart> builder )
+    public override IPipelineBuilder<TStart, TOutput> OnAuthorize<TStart, TOutput>( IPipelineBuilder<TStart, TOutput> builder )
     {
-        return builder.WithAuth( ( context, argument, claimsPrincipal ) => claimsPrincipal.HasClaim( "Role", "reader" ) );
+        return builder.RequireAuth( ( context, argument, claimsPrincipal ) => claimsPrincipal.HasClaim( "Role", "reader" ) );
     }
 }
 ```
 
-The check is a step that runs once, before the steps of the command. If it returns `false` the pipeline is canceled and
-those steps do not run. When more than one profile checks claims, every check must pass.
+The check runs before the hooks, wraps and steps of the command, whatever the order of the profiles. If it returns `false`
+the pipeline is canceled and none of them run, so a denied call is not logged or timed by the other profiles. When more
+than one profile checks claims, every check must pass.
 
-Because the check is a step and not a hook:
+:warning: Without a profile, wraps run in the order they are chained. Call `RequireAuth` after all other wraps.
 
-- Hooks added before it, including those from earlier profiles, surround the check. Hooks added after it only surround
-  the steps that follow. To log the check, put the logging profile before `ReaderProfile`.
-- Wraps begin before it, whatever the order of the profiles. With `DatabaseProfile`, a transaction begins and then rolls
-  back when the check fails.
+:warning: `WithAuth` can be used in `OnStart`, but its check is a step, so every wrap begins before it. A wrap that returns
+without calling `next`, such as one that returns a cached result, skips the check. Use `RequireAuth` when a pipeline has
+wraps like this.
 
-:warning: A wrap that returns without calling `next`, such as one that returns a cached result, skips the check.
+### Caching Commands that Check Claims
+
+:warning: A cache skips everything inside it when it returns a cached result, including claims checks. `OnAuthorize` only
+protects a command from its own wraps, not from a cache in the command that calls it:
+
+```csharp
+// not safe: after one allowed call, every caller gets the cached result
+builder.PipeCacheAsync( cached => cached.PipeAsync( securedCommand ) )
+```
+
+Check the claims in the command that does the caching, so that the check runs before the cache. If the result
+depends on the user, also include the user in the cache key. By default the key is only the input.
 
 ## Replacing a Profile per Environment
 

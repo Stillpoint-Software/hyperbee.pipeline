@@ -201,7 +201,7 @@ for details.
 | `Hyperbee.Pipeline.Validation` | Framework-agnostic validation: `ValidateAsync`, failure types, `ThrowIfInvalid` |
 | `Hyperbee.Pipeline.Validation.FluentValidation` | FluentValidation adapter with assembly scanning |
 | `Hyperbee.Pipeline.AspNetCore` | `ToResult()` command-result mapping for minimal APIs, with customizable `ResultMapper` |
-| `Hyperbee.Pipeline.Auth` | Claims-based pipeline steps (`WithAuth`, `PipeIfClaim`) |
+| `Hyperbee.Pipeline.Auth` | Claims-based pipeline steps (`WithAuth`, `RequireAuth`, `PipeIfClaim`) |
 | `Hyperbee.Pipeline.Caching` | Memory and distributed cache pipeline steps |
 | `Hyperbee.Pipeline.TestHelpers` | Test fixtures and `CommandResult` helpers |
 

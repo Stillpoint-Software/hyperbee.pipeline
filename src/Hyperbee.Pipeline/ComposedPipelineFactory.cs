@@ -6,7 +6,8 @@
 /// <remarks>
 /// Profiles are applied in order, so the last profile is the outermost, as with chained <c>Hook</c> and
 /// <c>Wrap</c> calls. Order applies among hooks and among wraps; hooks always run inside wraps, because
-/// hooks surround each step and wraps surround the whole pipeline.
+/// hooks surround each step and wraps surround the whole pipeline. Checks added in
+/// <see cref="PipelineProfile.OnAuthorize{TStart, TOutput}"/> run before the wraps of every profile.
 /// </remarks>
 public abstract class ComposedPipelineFactory : IComposedPipelineFactory
 {
@@ -57,6 +58,10 @@ public abstract class ComposedPipelineFactory : IComposedPipelineFactory
 
         foreach ( var profile in _profiles )
             builder = profile.OnBuild( builder ) ?? throw NullResult( profile, nameof( PipelineProfile.OnBuild ) );
+
+        // a separate pass, so that checks are outside the wraps of every profile, whatever the profile order
+        foreach ( var profile in _profiles )
+            builder = profile.OnAuthorize( builder ) ?? throw NullResult( profile, nameof( PipelineProfile.OnAuthorize ) );
 
         return builder;
     }
