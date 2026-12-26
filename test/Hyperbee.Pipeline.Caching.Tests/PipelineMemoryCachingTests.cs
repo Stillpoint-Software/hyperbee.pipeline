@@ -201,6 +201,123 @@ public class PipelineMemoryCachingTests
         Assert.AreEqual( 1, result2 ); // same as previous
     }
 
+    [TestMethod]
+    public async Task Should_NotCacheResult_WhenNestedPipelineIsCanceled_NonAsync()
+    {
+        // Arrange
+        var allowed = false;
+        var calls = 0;
+
+        var command = PipelineFactory
+            .Start<string>()
+            .PipeCache( b => b
+                .Call( ( ctx, _ ) =>
+                {
+                    calls++;
+
+                    if ( !allowed )
+                        ctx.CancelAfter();
+                } )
+                .Pipe( Complex )
+                .Pipe( ( ctx, arg ) => $"length {arg}" ) )
+            .Build();
+
+        var factory = CreateContextFactory();
+        var logger = Substitute.For<ILogger>();
+
+        // Act
+        var deniedContext = factory.Create( logger );
+        await command( deniedContext, "test" );
+
+        allowed = true;
+        var result1 = await command( factory.Create( logger ), "test" );
+        var result2 = await command( factory.Create( logger ), "test" );
+
+        // Assert
+        Assert.IsTrue( deniedContext.IsCanceled );
+        Assert.IsNull( deniedContext.Exception );
+        Assert.AreEqual( "length 4", result1 );
+        Assert.AreEqual( "length 4", result2 );
+        Assert.AreEqual( 2, calls ); // the denied call and the first allowed call; the last is a cache hit
+    }
+
+    [TestMethod]
+    public async Task Should_NotCacheResult_WhenNestedPipelineIsCanceled()
+    {
+        // Arrange
+        var allowed = false;
+        var calls = 0;
+
+        var command = PipelineFactory
+            .Start<string>()
+            .PipeCacheAsync( b => b
+                .Call( ( ctx, _ ) =>
+                {
+                    calls++;
+
+                    if ( !allowed )
+                        ctx.CancelAfter();
+                } )
+                .PipeAsync( ComplexAsync )
+                .Pipe( ( ctx, arg ) => $"length {arg}" ) )
+            .Build();
+
+        var factory = CreateContextFactory();
+        var logger = Substitute.For<ILogger>();
+
+        // Act
+        var deniedContext = factory.Create( logger );
+        await command( deniedContext, "test" );
+
+        allowed = true;
+        var result1 = await command( factory.Create( logger ), "test" );
+        var result2 = await command( factory.Create( logger ), "test" );
+
+        // Assert
+        Assert.IsTrue( deniedContext.IsCanceled );
+        Assert.IsNull( deniedContext.Exception );
+        Assert.AreEqual( "length 4", result1 );
+        Assert.AreEqual( "length 4", result2 );
+        Assert.AreEqual( 2, calls ); // the denied call and the first allowed call; the last is a cache hit
+    }
+
+    [TestMethod]
+    public async Task Should_NotCacheResult_WhenCachedCommandIsCanceled()
+    {
+        // Arrange
+        var allowed = false;
+
+        var inner = PipelineFactory
+            .Start<string>()
+            .Call( ( ctx, _ ) =>
+            {
+                if ( !allowed )
+                    ctx.CancelAfter();
+            } )
+            .Pipe( ( ctx, arg ) => $"value {arg}" )
+            .Build();
+
+        var command = PipelineFactory
+            .Start<string>()
+            .PipeCacheAsync( inner )
+            .Build();
+
+        var factory = CreateContextFactory();
+        var logger = Substitute.For<ILogger>();
+
+        // Act
+        var deniedContext = factory.Create( logger );
+        await command( deniedContext, "test" );
+
+        allowed = true;
+        var result = await command( factory.Create( logger ), "test" );
+
+        // Assert
+        Assert.IsTrue( deniedContext.IsCanceled );
+        Assert.IsNull( deniedContext.Exception );
+        Assert.AreEqual( "value test", result );
+    }
+
     private static Task<int> ComplexAsync( IPipelineContext context, string argument ) =>
         Task.FromResult( argument.Length );
 

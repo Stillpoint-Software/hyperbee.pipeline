@@ -65,6 +65,11 @@ public static class PipelineDistributedCacheExtensions
                 }
 
                 var result = await next( context, argument );
+
+                // a canceled pipeline has no result to share
+                if ( context.IsCanceled )
+                    return result;
+
                 var binary = await serializer.SerializeAsync( result, context.CancellationToken );
                 await cache.SetAsync( cacheOption.Key, binary, cacheOption, context.CancellationToken );
                 return result;

@@ -64,6 +64,10 @@ var command = PipelineFactory
     .Build();
 ```
 
+## Canceled pipelines
+
+If the cached function or nested pipeline cancels the context, for example with `Cancel` or a failed validation, its result is not cached. The next call with the same key runs it again.
+
 ## Dependency Injection
 
 Because this uses the existing DI built into pipelines, caching can be configured with an existing cache.

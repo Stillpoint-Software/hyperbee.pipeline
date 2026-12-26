@@ -68,12 +68,22 @@ public static class PipelineMemoryCacheExtensions
 
             if ( cacheOption?.Key != null )
             {
-                return cache.GetOrCreate( cacheOption.Key, entry =>
-                {
-                    context.Logger?.LogDebug( "Creating cache entry for {Key} not configured", cacheOption.Key );
-                    entry.SetOptions( cacheOption );
-                    return next( context, argument );
-                } ) ?? default;
+                if ( cache.TryGetValue( cacheOption.Key, out var item ) )
+                    return (TNext) item;
+
+                context.Logger?.LogDebug( "Creating cache entry for {Key} not configured", cacheOption.Key );
+
+                using var entry = cache.CreateEntry( cacheOption.Key );
+                entry.SetOptions( cacheOption );
+
+                var result = next( context, argument );
+
+                // a canceled pipeline has no result to share; an entry that is
+                // disposed without a value is never added to the cache
+                if ( !context.IsCanceled )
+                    entry.Value = result;
+
+                return result;
             }
 
             context.Logger?.LogError( "Cache entries must have a valid key." );
@@ -118,12 +128,22 @@ public static class PipelineMemoryCacheExtensions
 
             if ( cacheOption?.Key != null )
             {
-                return await cache.GetOrCreateAsync( cacheOption.Key, entry =>
-                {
-                    context.Logger?.LogDebug( "Creating cache entry for {Key} not configured", cacheOption.Key );
-                    entry.SetOptions( cacheOption );
-                    return next( context, argument );
-                } ) ?? default;
+                if ( cache.TryGetValue( cacheOption.Key, out var item ) )
+                    return (TNext) item;
+
+                context.Logger?.LogDebug( "Creating cache entry for {Key} not configured", cacheOption.Key );
+
+                using var entry = cache.CreateEntry( cacheOption.Key );
+                entry.SetOptions( cacheOption );
+
+                var result = await next( context, argument );
+
+                // a canceled pipeline has no result to share; an entry that is
+                // disposed without a value is never added to the cache
+                if ( !context.IsCanceled )
+                    entry.Value = result;
+
+                return result;
             }
 
             context.Logger?.LogError( "Cache entries must have a valid key." );
