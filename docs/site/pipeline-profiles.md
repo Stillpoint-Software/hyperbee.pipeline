@@ -325,8 +325,9 @@ command do not throw through a wrap, so without the check a canceled command wou
         {
             result.Context.ThrowIfError();
 
-            if ( result.Context.IsCanceled )
-                ctx.CancelAfter();
+            // keep the cancellation value, such as a 401 or 403 result; it can only be set once
+            if ( result.Context.IsCanceled && !ctx.HasCancellationValue )
+                ctx.CancelAfter( result.Context.CancellationValue );
         }
 
         return arg;
