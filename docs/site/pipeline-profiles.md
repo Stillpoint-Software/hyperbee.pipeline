@@ -233,6 +233,8 @@ The check runs before the hooks, wraps and steps of the command, whatever the or
 the pipeline is canceled and none of them run, so a denied call is not logged or timed by the other profiles. When more
 than one profile checks claims, every check must pass.
 
+For a denied call, `ToResult()` returns a 401 response if the user is not authenticated, or a 403 response if they are.
+
 :warning: Without a profile, wraps run in the order they are chained. Call `RequireAuth` after all other wraps.
 
 :warning: `WithAuth` can be used in `OnStart`, but its check is a step, so every wrap begins before it. A wrap that returns

@@ -32,6 +32,10 @@ public static class PipelineAuthExtensions
     /// added after it. Only hooks added before this call surround the check. Wraps surround the whole pipeline,
     /// so they begin before the check runs, and a wrap that returns a cached result skips it. Use
     /// <see cref="RequireAuth{TStart, TOutput}"/> to run the check before the wraps.
+    /// <para>
+    /// When the check fails, the cancellation value is a 401 result if the user is not authenticated, or a 403 result if they
+    /// are. To use a different value, call <see cref="IPipelineContext.CancelAfter(object)"/> before returning <c>false</c>.
+    /// </para>
     /// </remarks>
     /// <typeparam name="TStart">The input type of the pipeline.</typeparam>
     /// <typeparam name="TOutput">The type of the value passed to the check and on to the next step.</typeparam>
@@ -50,7 +54,7 @@ public static class PipelineAuthExtensions
                 var claimsPrincipal = context.GetClaimsPrincipal();
 
                 if ( !validateClaims( context, argument, claimsPrincipal ) )
-                    context.CancelAfter();
+                    context.DenyAccess( claimsPrincipal );
 
             } );
     }
@@ -61,6 +65,10 @@ public static class PipelineAuthExtensions
     /// <remarks>
     /// Use this in <see cref="PipelineProfile.OnAuthorize{TStart, TOutput}"/>, where the check runs before the wraps of every
     /// profile. In a chain, call it after all other wraps, because wraps added after it surround the check.
+    /// <para>
+    /// When the check fails, the cancellation value is a 401 result if the user is not authenticated, or a 403 result if they
+    /// are. To use a different value, call <see cref="IPipelineContext.CancelAfter(object)"/> before returning <c>false</c>.
+    /// </para>
     /// </remarks>
     /// <typeparam name="TStart">The input type of the pipeline, which is passed to the check.</typeparam>
     /// <typeparam name="TOutput">The output type of the pipeline.</typeparam>
@@ -75,12 +83,21 @@ public static class PipelineAuthExtensions
 
         return builder.WrapAsync( async ( context, argument, next ) =>
         {
-            if ( validateClaims( context, argument, context.GetClaimsPrincipal() ) )
+            var claimsPrincipal = context.GetClaimsPrincipal();
+
+            if ( validateClaims( context, argument, claimsPrincipal ) )
                 return await next( context, argument ).ConfigureAwait( false );
 
-            context.CancelAfter();
+            context.DenyAccess( claimsPrincipal );
             return default;
         } );
+    }
+
+    private static void DenyAccess( this IPipelineContext context, ClaimsPrincipal claimsPrincipal )
+    {
+        // the check may have canceled with its own value, and a value can only be set once
+        if ( !context.HasCancellationValue )
+            context.CancelAfter( new AccessDeniedResult( claimsPrincipal ) );
     }
 
     /// <summary>
