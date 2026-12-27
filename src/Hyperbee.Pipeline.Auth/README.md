@@ -30,6 +30,21 @@ private bool ValidateClaim( IPipelineContext context, string roleValue, ClaimsPr
 The pipeline is canceled when the function returns `false`. `WithAuth()` with no arguments loads the claims principal,
 but does not check any claims.
 
+When a check in `WithAuth` or `RequireAuth` fails, `ToResult()` from `Hyperbee.Pipeline.AspNetCore` returns a 401 response if
+the user is not authenticated, or a 403 response if they are. To return a different response, cancel the pipeline with it
+in the check:
+
+```csharp
+private bool ValidateClaim( IPipelineContext context, string roleValue, ClaimsPrincipal claimsPrincipal )
+{
+    if ( claimsPrincipal.HasClaim( x => x.Value == roleValue ) )
+        return true;
+
+    context.CancelAfter( Results.NotFound() );
+    return false;
+}
+```
+
 :warning: The check that `WithAuth` adds is a step, so wraps begin before it. A wrap that returns a cached result skips the
 check. Use `RequireAuth` after all other wraps to run the check first:
 
