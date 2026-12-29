@@ -91,7 +91,7 @@ public static class PipelineMemoryCacheExtensions
             context.CancelAfter();
             return default;
 
-        } );
+        }, nameof( PipeCache ) );
     }
 
     public static IPipelineBuilder<TStart, TNext> PipeCacheAsync<TStart, TOutput, TNext>(
@@ -151,6 +151,6 @@ public static class PipelineMemoryCacheExtensions
             context.CancelAfter();
             return default;
 
-        } );
+        }, nameof( PipeCacheAsync ) );
     }
 }

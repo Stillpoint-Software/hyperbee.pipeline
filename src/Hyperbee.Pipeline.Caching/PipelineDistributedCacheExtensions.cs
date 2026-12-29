@@ -79,6 +79,6 @@ public static class PipelineDistributedCacheExtensions
             context.CancelAfter();
             return default;
 
-        } );
+        }, nameof( PipeDistributedCacheAsync ) );
     }
 }

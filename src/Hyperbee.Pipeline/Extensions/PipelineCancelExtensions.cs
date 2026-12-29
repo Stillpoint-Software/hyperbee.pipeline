@@ -15,14 +15,14 @@ public static class PipelineCancelExtensions
             {
                 context.CancelAfter();
                 return result( context, argument );
-            } );
+            }, nameof( CancelWith ) );
     }
 
     public static IPipelineBuilder<TStart, TOutput> Cancel<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> pipeline )
     {
         // usage: .Cancel()
-        return pipeline.Call( ( context, _ ) => context.CancelAfter() );
+        return pipeline.Call( ( context, _ ) => context.CancelAfter(), nameof( Cancel ) );
     }
 
     public static IPipelineBuilder<TStart, TOutput> CancelIf<TStart, TOutput>(
@@ -37,6 +37,6 @@ public static class PipelineCancelExtensions
                     context.CancelAfter();
 
                 return argument;
-            } );
+            }, nameof( CancelIf ) );
     }
 }

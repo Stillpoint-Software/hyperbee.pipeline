@@ -7,6 +7,10 @@ public abstract class CommandProcedure<TStart> : ICommandProcedure<TStart>
 {
     private IPipelineContextFactory ContextFactory { get; }
     protected Lazy<ProcedureAsync<TStart>> Pipeline { get; }
+
+    // for the debugger; it does not build the pipeline
+    private IReadOnlyList<PipelineStep> PipelineSteps => Pipeline.IsValueCreated ? Pipeline.Value.GetSteps() : null;
+
     protected ILogger Logger { get; }
 
     protected CommandProcedure( IPipelineContextFactory pipelineContextFactory, ILogger logger )

@@ -7,6 +7,10 @@ public abstract class CommandFunction<TStart, TOutput> : ICommandFunction<TStart
 {
     private IPipelineContextFactory ContextFactory { get; }
     protected Lazy<FunctionAsync<TStart, TOutput>> Pipeline { get; }
+
+    // for the debugger; it does not build the pipeline
+    private IReadOnlyList<PipelineStep> PipelineSteps => Pipeline.IsValueCreated ? Pipeline.Value.GetSteps() : null;
+
     protected ILogger Logger { get; }
 
     protected CommandFunction( IPipelineContextFactory pipelineContextFactory, ILogger logger )
@@ -39,6 +43,10 @@ public abstract class CommandFunction<TOutput> : ICommandFunction<TOutput>
 {
     private IPipelineContextFactory ContextFactory { get; }
     protected Lazy<FunctionAsync<Arg.Empty, TOutput>> Pipeline { get; }
+
+    // for the debugger; it does not build the pipeline
+    private IReadOnlyList<PipelineStep> PipelineSteps => Pipeline.IsValueCreated ? Pipeline.Value.GetSteps() : null;
+
     protected ILogger Logger { get; }
 
     protected CommandFunction( IPipelineContextFactory pipelineContextFactory, ILogger logger )

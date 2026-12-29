@@ -2,6 +2,7 @@
 using Hyperbee.Pipeline.Context;
 using Hyperbee.Pipeline.Extensions;
 using Hyperbee.Pipeline.Extensions.Implementation;
+using Hyperbee.Pipeline.Internal;
 
 namespace Hyperbee.Pipeline.Binders;
 
@@ -58,7 +59,14 @@ internal class WaitAllBlockBinder<TStart, TOutput> : ConditionalBlockBinder<TSta
             results[item.index] = new WaitAllResult { Context = innerContext, Result = result };
         } ).ConfigureAwait( false );
 
-        return reducer( context, nextArgument, results );
+        try
+        {
+            return reducer( context, nextArgument, results );
+        }
+        catch ( Exception ex ) when ( StepFrame.RecordFailure( context, ex ) )
+        {
+            throw;
+        }
     }
 
     private async Task<object> ProcessStatementAsync( FunctionAsync<TOutput, object> next, IPipelineContext context, TOutput nextArgument )

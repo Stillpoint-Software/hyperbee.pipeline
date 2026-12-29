@@ -28,7 +28,7 @@ var pipeline = PipelineFactory
 Console.WriteLine( await pipeline( new PipelineContext(), "  hello  " ) ); // [hello]
 ```
 
-Pass a name to the step, as here. Logs and traces then show `Trim`, and not a name that the compiler made up.
+Pass a name to the step, as here. Logs and traces then show `Trim`, and not the text of the lambda.
 
 ## Choose the Signature
 

@@ -1,6 +1,7 @@
 ﻿using Hyperbee.Pipeline.Binders;
 using Hyperbee.Pipeline.Context;
 using Hyperbee.Pipeline.Extensions.Implementation;
+using Hyperbee.Pipeline.Internal;
 
 namespace Hyperbee.Pipeline;
 
@@ -12,7 +13,7 @@ public static class WrapBuilder
         string name
     )
     {
-        return WrapBuilder<TStart, TOutput>.WrapAsync( parent, pipelineMiddleware, config => config.Name = name );
+        return WrapBuilder<TStart, TOutput>.WrapAsync( parent, pipelineMiddleware, null, name );
     }
 
     public static IPipelineBuilder<TStart, TOutput> WrapAsync<TStart, TOutput>(
@@ -39,18 +40,22 @@ internal static class WrapBuilder<TStart, TOutput>
     public static IPipelineBuilder<TStart, TOutput> WrapAsync(
         IPipelineBuilder<TStart, TOutput> parent,
         MiddlewareAsync<TStart, TOutput> pipelineMiddleware,
-        Action<IPipelineContext> config = null
+        Action<IPipelineContext> config = null,
+        string name = null
     )
     {
         if ( pipelineMiddleware == null )
             return parent;
 
+        name ??= StepName.From( pipelineMiddleware );
+
         var (parentFunction, parentMiddleware) = parent.GetPipelineFunction();
 
         return new PipelineBuilder<TStart, TOutput>
         {
-            Function = new WrapBinder<TStart, TOutput>( pipelineMiddleware, config ).Bind( parentFunction ),
-            Middleware = parentMiddleware
+            Function = new WrapBinder<TStart, TOutput>( pipelineMiddleware, config, name ).Bind( parentFunction ),
+            Middleware = parentMiddleware,
+            LastStep = new StepNode( null, StepKind.Wrap, name, inner: StepNode.Of( parent ) )
         };
     }
 

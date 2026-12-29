@@ -20,6 +20,7 @@ Guide: [The Context](../syntax/context.html)
 | `Success` | `bool` | No error and not canceled |
 | `IsError` | `bool` | An exception was recorded |
 | `Exception` | `Exception` | The recorded exception, or `null` |
+| `FailedStep` | `string` | The path to the step that the exception came from, such as `PriceCommand > LoadPriceAsync`, or `null` |
 | `IsCanceled` | `bool` | The pipeline was stopped, by a step or by the caller's token |
 | `HasCancellationValue` | `bool` | A step stopped the pipeline with a value |
 | `CancellationValue` | `object` | That value |

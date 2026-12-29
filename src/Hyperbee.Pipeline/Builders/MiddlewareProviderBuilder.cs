@@ -1,4 +1,6 @@
-﻿namespace Hyperbee.Pipeline;
+﻿using Hyperbee.Pipeline.Internal;
+
+namespace Hyperbee.Pipeline;
 
 /// <summary>
 /// Provides extension methods for applying middleware from an <see cref="IPipelineMiddlewareProvider"/>
@@ -41,7 +43,10 @@ public static class MiddlewareProviderBuilder
         if ( provider == null || provider.Wraps == null || !provider.Wraps.Any() )
             return builder;
 
-        return builder.WrapAsync( provider.Wraps.Select( Adapt ) );
+        foreach ( var wrap in provider.Wraps.Where( wrap => wrap != null ) )
+            builder = builder.WrapAsync( Adapt( wrap ), StepName.From( wrap ) );
+
+        return builder;
 
         static MiddlewareAsync<TStart, TOutput> Adapt( MiddlewareAsync<object, object> wrap )
         {

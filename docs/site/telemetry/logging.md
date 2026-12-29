@@ -95,7 +95,7 @@ public static class StepLogging
 }
 ```
 
-`context.Name` is the name of the method, or the name that you gave to the step. See [Name a step](../syntax/statements.html#name-a-step).
+`context.Name` is the name of the method or the command, the text of the lambda, or the name that you gave to the step. See [Name a step](../syntax/statements.html#name-a-step).
 `context.Id` tells two runs of the same step apart, for example in a loop.
 
 ## Connect the Entries of One Run

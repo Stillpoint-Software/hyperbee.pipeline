@@ -1,11 +1,14 @@
-﻿using Hyperbee.Pipeline.Data;
+﻿using Hyperbee.Pipeline.Internal;
 
 namespace Hyperbee.Pipeline;
 
-public class PipelineBuilder<TStart, TOutput> : PipelineFactory, IPipelineStartBuilder<TStart, TOutput>, IPipelineFunctionProvider<TStart, TOutput>
+public class PipelineBuilder<TStart, TOutput> : PipelineFactory, IPipelineStartBuilder<TStart, TOutput>, IPipelineFunctionProvider<TStart, TOutput>, IPipelineFunction<TStart, TOutput>, IStepSource
 {
     internal FunctionAsync<TStart, TOutput> Function { get; init; }
     internal MiddlewareAsync<object, object> Middleware { get; init; }
+
+    internal StepNode LastStep { get; init; }
+    StepNode IStepSource.LastStep => LastStep;
 
     internal PipelineBuilder()
     {
@@ -14,58 +17,13 @@ public class PipelineBuilder<TStart, TOutput> : PipelineFactory, IPipelineStartB
     public FunctionAsync<TStart, TOutput> Build()
     {
         // build and return the outermost method
-        return async ( context, argument ) =>
-        {
-            try
-            {
-                var result = await Function( context, argument ).ConfigureAwait( false );
-
-                if ( context.CancellationToken.IsCancellationRequested )
-                    return Converter.TryConvertTo<TOutput>( context.CancellationValue, out var converted ) ? converted : default;
-
-                return result;
-            }
-            catch ( Exception ex )
-            {
-                context.Exception = ex;
-
-                // Halt step progression on error by reusing the cancellation
-                // short-circuit. The boundary still returns a result (no throw
-                // unless context.Throws); IsError/Exception carry the diagnostic.
-                if ( context.HaltOnError && !context.IsCanceled )
-                    context.CancelAfter();
-
-                if ( context.Throws )
-                    throw;
-            }
-
-            return default;
-        };
+        return new BuiltPipeline<TStart, TOutput>( Function, LastStep ).InvokeAsync;
     }
 
     public ProcedureAsync<TStart> BuildAsProcedure()
     {
         // build and return the outermost method
-        return async ( context, argument ) =>
-        {
-            try
-            {
-                await Function( context, argument ).ConfigureAwait( false );
-            }
-            catch ( Exception ex )
-            {
-                context.Exception = ex;
-
-                // Halt step progression on error by reusing the cancellation
-                // short-circuit. The boundary still returns a result (no throw
-                // unless context.Throws); IsError/Exception carry the diagnostic.
-                if ( context.HaltOnError && !context.IsCanceled )
-                    context.CancelAfter();
-
-                if ( context.Throws )
-                    throw;
-            }
-        };
+        return new BuiltPipeline<TStart, TOutput>( Function, LastStep ).InvokeProcedureAsync;
     }
 
     FunctionAsync<TIn, TOut> IPipelineBuilder.CastFunction<TIn, TOut>()
@@ -80,15 +38,12 @@ public class PipelineBuilder<TStart, TOutput> : PipelineFactory, IPipelineStartB
     }
 
     // custom builders and binders need access to Function and Middleware
-    IPipelineFunction<TStart, TOutput> IPipelineFunctionProvider<TStart, TOutput>.GetPipelineFunction()
-    {
-        return new PipelineFunction
-        {
-            Function = Function,
-            Middleware = Middleware
-        };
-    }
+    IPipelineFunction<TStart, TOutput> IPipelineFunctionProvider<TStart, TOutput>.GetPipelineFunction() => this;
 
+    FunctionAsync<TStart, TOutput> IPipelineFunction<TStart, TOutput>.Function => Function;
+    MiddlewareAsync<object, object> IPipelineFunction<TStart, TOutput>.Middleware => Middleware;
+
+    // no longer used here, but public
     public record PipelineFunction : IPipelineFunction<TStart, TOutput>
     {
         public FunctionAsync<TStart, TOutput> Function { get; init; }

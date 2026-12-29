@@ -1,5 +1,6 @@
 ﻿using Hyperbee.Pipeline.Binders;
 using Hyperbee.Pipeline.Extensions.Implementation;
+using Hyperbee.Pipeline.Internal;
 
 namespace Hyperbee.Pipeline;
 
@@ -23,14 +24,15 @@ public static class ForEachBlockBuilder
 
             var (parentFunction, parentMiddleware) = parent.GetPipelineFunction();
             var block = PipelineFactory.Start<TElement>( inheritMiddleware ? parentMiddleware : null );
-            var result = builder( block );
-            var function = result.CastFunction<TElement, object>();
-            var middleware = (result as IPipelineFunctionProvider<TElement, object>)?.GetPipelineFunction().Middleware;
+            var inner = builder( block );
+            var function = inner.CastFunction<TElement, object>();
+            var middleware = (inner as IPipelineFunctionProvider<TElement, object>)?.GetPipelineFunction().Middleware;
 
             return new PipelineBuilder<TStart, TOutput>
             {
                 Function = new ForEachBlockBinder<TStart, TOutput, TElement>( parentFunction ).Bind( function ),
-                Middleware = parentMiddleware
+                Middleware = parentMiddleware,
+                LastStep = new StepNode( StepNode.Of( parent ), StepKind.ForEach, StepName.From( typeof( TElement ) ), inner: StepNode.Of( inner ) )
             };
         }
     }
