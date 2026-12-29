@@ -108,8 +108,17 @@ services.Configure<PipelineMemoryCacheOptions>( options =>
 
 The options function receives them as its second argument. Copy what you need to the new object.
 
+`AddPipelineDefaultCacheSettings` is a shortcut for the most common settings: the expiration, the priority and an eviction callback:
+
+```csharp
+using Hyperbee.Pipeline;
+
+services.AddMemoryCache();
+services.AddPipelineDefaultCacheSettings( absoluteExpirationRelativeToNow: TimeSpan.FromMinutes( 10 ) );
+```
+
 :::note
-`AddPipelineDefaultCacheSettings` is also meant to set defaults, but the cache steps do not read them. Use `Configure`.
+Before version 3.5.0, `AddPipelineDefaultCacheSettings` had no effect. Use `Configure` in those versions.
 :::
 
 ## Do Not Change Cached Objects
