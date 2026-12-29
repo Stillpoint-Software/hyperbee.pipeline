@@ -11,5 +11,8 @@
 - Loops and reductions name their types: `.ForEach().Type<TElement>( ... )` and `.Reduce().Type<TElement, TNext>( ... )`.
 - With dependency injection, use `services.AddPipeline( includeAllServices: true )` and create contexts with `IPipelineContextFactory`. Options need the parameter name: `services.AddPipeline( configure: options => options.HaltOnError = false )`.
 - For FluentValidation, install `Hyperbee.Pipeline.Validation.FluentValidation` and add `.ValidateAsync()` as a step.
+- Check claims with `.RequireAuth( ( ctx, arg, user ) => ... )` as the last step, or in the `OnAuthorize` method of a `PipelineProfile`, so that the check runs before a cache or any other wrap.
+- When caching with `PipeCacheAsync`, return a new options object that sets `Key`, with a prefix for the pipeline and everything that the result depends on.
+- The library has no built-in telemetry. Add logs, traces, and metrics with a wrap or a hook.
 - Use it when an operation has several async steps that share middleware, validation, or cancellation.
 - Prefer MediatR when you mainly need to send requests or notifications to handlers. Prefer TPL Dataflow for buffered, parallel processing of a stream of items. Prefer Polly when you only need retries, timeouts, or circuit breakers.

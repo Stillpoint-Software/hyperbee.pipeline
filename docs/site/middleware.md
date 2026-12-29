@@ -1,337 +1,128 @@
 ---
-layout: default
 title: Middleware
-description: "Add logging, transactions, and other cross-cutting behavior with hooks, wraps, and middleware providers."
+description: "Add logging, transactions, retries, and other shared behavior to pipelines with hooks, wraps, and middleware providers."
 nav_order: 5
 ---
 
 # Middleware
 
-## Extending Pipelines
+Middleware is code that surrounds other code. It receives a delegate, `next`, that runs whatever it surrounds:
 
-The preferred way to add new pipeline steps or behaviors is by writing extension methods. This approach is simple, type-safe, and leverages C#'s strengths. For custom control flow, such as a retry, write a `Wrap`. The binder types are internal to the library.
+```cs
+public delegate Task<TOutput> MiddlewareAsync<TStart, TOutput>( IPipelineContext context, TStart argument, FunctionAsync<TStart, TOutput> next );
+```
 
-See [Extending Pipelines](extending.html) for best practices and examples.
+It can act before and after `next`, change the argument or the result, call `next` again, or not call it at all.
 
-Pipelines support custom middleware. Custom middleware can be created by implementing an extension method that uses a `Hook` or `Wrap` builder.
+## Hooks and Wraps
 
-## Middleware Syntax
+There are two ways to add middleware. They differ in what they surround:
 
-| Method | Description                                       |
-| ------ | ------------------------------------------------- |
-| Hook   | Applies middleware to each step in the pipeline.  |
-| Wrap   | Wraps the middleware around the preceeding steps. |
+| Method | Surrounds | Placed |
+| ------ | --------- | ------ |
+| [`HookAsync`](middleware/hooks.html) | Each step, one at a time | Right after `Start` |
+| [`WrapAsync`](middleware/wraps.html) | All the steps before it, as a group | After those steps |
 
-## Hook
-
-`Hooks` are middleware that surround individual pipeline actions. The `Hook` and `HookAsync` methods allow you to add a hook that is called
-for every statement in the pipeline. This hook takes the current context, the current argument, and a delegate to the next part of the
-pipeline. It can manipulate the argument before and after calling the next part of the pipeline.
-
-Here's an example of how to use `HookAsync` with an inline lambda:
+The same middleware shows the difference. As a hook, it runs twice for two steps:
 
 ```csharp
-var command = PipelineFactory
+var hooked = PipelineFactory
     .Start<string>()
-    .HookAsync( async ( ctx, arg, next ) => await next( ctx, arg + "[" ) + "]" )
+    .HookAsync( async ( ctx, arg, next ) => $"[{await next( ctx, arg )}]" )
     .Pipe( ( ctx, arg ) => arg + "1" )
     .Pipe( ( ctx, arg ) => arg + "2" )
     .Build();
 
-var result = await command( new PipelineContext() );
-
-Assert.AreEqual( "[1][2]", result );
+Console.WriteLine( await hooked( new PipelineContext(), "" ) ); // [[1]2]
 ```
 
-### Example
-
-Example of a `hook` middleware that surrounds each step. Hooks must be constrained to only be available at the start
-of the pipeline. This is accomplished be extending `IPipelineStartBuilder<TStart, TOutput>`.
-
-#### Definition:
+As a wrap, it runs once:
 
 ```csharp
-public static class PipelineMiddleware
+var wrapped = PipelineFactory
+    .Start<string>()
+    .Pipe( ( ctx, arg ) => arg + "1" )
+    .Pipe( ( ctx, arg ) => arg + "2" )
+    .WrapAsync( async ( ctx, arg, next ) => $"[{await next( ctx, arg )}]" )
+    .Build();
+
+Console.WriteLine( await wrapped( new PipelineContext(), "" ) ); // [12]
+```
+
+## Which One to Use
+
+| You want to | Use |
+| ----------- | --- |
+| Log or time each step | Hook |
+| Turn an expected exception from any step into a failure | Hook |
+| Log, time, or trace the whole operation | Wrap |
+| Run the steps in a transaction | Wrap |
+| Run the steps again when they fail | Wrap |
+| Check permissions before anything runs | Wrap, with [`RequireAuth`](security/claims-checks.html) |
+
+## Write Reusable Middleware
+
+Put middleware in an extension method. Extend `IPipelineStartBuilder` for a hook, and `IPipelineBuilder` for a wrap. The compiler
+then allows each one only where it works:
+
+```csharp
+using System.Diagnostics;
+
+public static class TimingMiddleware
 {
-    public static IPipelineStartBuilder<TStart, TOutput> WithLogging<TStart, TOutput>( this IPipelineStartBuilder<TStart, TOutput> builder )
+    public static IPipelineStartBuilder<TStart, TOutput> WithStepTiming<TStart, TOutput>(
+        this IPipelineStartBuilder<TStart, TOutput> builder )
     {
         return builder.HookAsync( async ( context, argument, next ) =>
         {
-            Console.WriteLine( $"[{context.Id:D2}] begin with (arg = {argument})" );
-
+            var started = Stopwatch.GetTimestamp();
             var result = await next( context, argument );
 
-            Console.WriteLine( $"[{context.Id:D2}] end with (result = {result})" );
-
+            context.Logger?.LogDebug( "{Step}: {Elapsed}", context.Name, Stopwatch.GetElapsedTime( started ) );
             return result;
         } );
     }
-}
-```
 
-#### Usage:
-
-```csharp
-var command = PipelineFactory
-    .Start<string>()
-    .WithLogging()
-    .Pipe((ctx, arg) => $"hello {arg}" )
-    .Pipe((ctx, arg) => $"{arg}, again!")
-    .Build();
-
-var result = await command( new PipelineContext(), "hook" );
-```
-
-_output:_
-
-```
-[02] begin (arg = hook)
-[02] end (result = hello hook)
-[03] begin (arg = hello hook)
-[03] end (result = hello hook, again!)
-```
-
-The `WithLogging` hooked into the beginning and end of each pipeline step with the `next` method being the individual action(s).
-
-## Wraps
-
-`Wraps` are middleware that surround a group of pipeline actions. The `Wrap` and `WrapAsync` method allows you to wrap a part of the
-pipeline. This is useful when you want to apply a transformation to only a part of the pipeline.
-
-Here's an example of how to use `WrapAsync`:
-
-```csharp
-var command = PipelineFactory
-    .Start<string>()
-    .Pipe( ( ctx, arg ) => arg + "1" )
-    .Pipe( ( ctx, arg ) => arg + "2" )
-    .WrapAsync( async ( ctx, arg, next ) => await next( ctx, arg + "{" ) + "}" )
-    .Pipe( ( ctx, arg ) => arg + "3" )
-    .Build();
-
-var result = await command( new PipelineContext() );
-
-Assert.AreEqual( "{12}3", result );
-```
-
-### Example
-
-Example of a `wrap` middleware that surrounds a block of steps. Create `Wrap` middleware by extending `IPipelineBuilder<TStart, TOutput>`.
-
-```csharp
-public static class PipelineMiddleware
-{
-    public static IPipelineBuilder<TStart, TOutput> WithTransaction<TStart, TOutput>( this IPipelineBuilder<TStart, TOutput> builder )
+    public static IPipelineBuilder<TStart, TOutput> WithTiming<TStart, TOutput>(
+        this IPipelineBuilder<TStart, TOutput> builder )
     {
         return builder.WrapAsync( async ( context, argument, next ) =>
         {
-            Console.WriteLine( $"[{context.Id:D2}] begin transaction (name = '{context.Name}')" );
-
+            var started = Stopwatch.GetTimestamp();
             var result = await next( context, argument );
 
-            Console.WriteLine( $"[{context.Id:D2}] end transaction (name = '{context.Name}')" );
-
-            return result;
-        }, "T" );
-    }
-}
-```
-
-#### Usage:
-
-```csharp
-var command = PipelineFactory
-    .Start<string>()
-    .Pipe((ctx, arg) => $"hello {arg}")
-    .Pipe((ctx, arg) => $"{arg}, again!")
-    .WithTransaction()
-    .Build();
-
-var result = await command(new PipelineContext(), "wrap");
-
-Assert.AreEqual("hello wrap, again!", result);
-```
-
-_output:_
-
-```
-[02] begin transaction (name = 'T')
-[02] end transaction (name = 'T')
-```
-
-The `WithTransaction` wrapped all the pipeline steps and was only executed at the beginning and and of the command with the
-`next` method being the entire group of actions.
-
-## Composition
-
-Because of the way pipeline are composed it is possible for middleware to be additive or appear to override previous middleware.
-
-### Example
-
-In this example of a `hook` the pipeline logs the current user.
-
-```csharp
-public static class PipelineMiddleware
-{
-    public static IPipelineStartBuilder<TStart, TOutput> WithUser<TStart, TOutput>( this IPipelineStartBuilder<TStart, TOutput> builder, string user )
-    {
-        return builder.HookAsync( async ( context, argument, next ) =>
-        {
-            Console.WriteLine( $"[{context.Id:D2}] begin (user = '{user}') (arg = {argument})" );
-
-            var result = await next( context, argument );
-
-            Console.WriteLine( $"[{context.Id:D2}] end (result = {result})" );
-
+            context.Logger?.LogInformation( "Completed in {Elapsed}", Stopwatch.GetElapsedTime( started ) );
             return result;
         } );
     }
 }
 ```
 
-#### Usage:
-
 ```csharp
-var command = PipelineFactory
-    .Start<int>()
-    .WithUser("bob")
-    .WithUser("jim")
-    .Pipe((ctx, arg) => $"input: {++arg}")
-    .Build();
-
-var result = await command(new PipelineContext(), 1);
-```
-
-_output:_
-
-```
-[02] begin (user = 'jim') (arg = 1)
-[02] begin (user = 'bob') (arg = 1)
-[02] end (result = input: 1)
-[02] end (result = input: 1)
-```
-
-**Warning:** In this case both hooks are executed from the inside out (which appears as reverse order) before the main pipe step.
-
-#### Usage with child pipeline:
-
-```csharp
-var command = PipelineFactory
-    .Start<int>()
-    .WithUser("bob")
-    .Pipe((ctx, arg) => ++arg)
-    .PipeIf((ctx, arg) => arg == 2,
-        inheritMiddleware: false,
-        builder => builder
-            .WithUser("jim")
-            .Pipe((ctx, arg) => $"hello {++arg}")
-    )
-    .Pipe((ctx, arg) => $"{arg}, again!")
-    .Build();
-
-var result = await command(new PipelineContext(), 1);
-```
-
-_output:_
-
-```
-[02] begin (user = 'bob') (arg = 1)
-[02] end (result = 2)
-[03] begin (user = 'jim') (arg = 2)
-[03] end (result = hello 3)
-[04] begin (user = 'bob') (arg = hello 3)
-[04] end (result = hello 3, again!)
-```
-
-**Warning:** In this case because the child pipeline does not inherit the parent middleware only the one "jim" hook wraps the `$"hello {++arg}"` step.
-
-## Middleware Provider
-
-When you have cross-cutting middleware concerns (logging, error mapping, etc.) that need to be applied
-consistently across many pipelines, you can use `IPipelineMiddlewareProvider` to define them in one place
-and inject them via DI.
-
-### Defining a Provider
-
-Implement the `IPipelineMiddlewareProvider` interface to supply hooks and wraps:
-
-```csharp
-public class MyMiddlewareProvider : IPipelineMiddlewareProvider
-{
-    private readonly ILogger _logger;
-
-    public MyMiddlewareProvider( ILogger<MyMiddlewareProvider> logger )
-    {
-        _logger = logger;
-    }
-
-    public IEnumerable<MiddlewareAsync<object, object>> Hooks =>
-    [
-        async ( context, argument, next ) =>
-        {
-            _logger.LogDebug( "Step {Id} begin with {Arg}", context.Id, argument );
-            var result = await next( context, argument );
-            _logger.LogDebug( "Step {Id} end with {Result}", context.Id, result );
-            return result;
-        }
-    ];
-
-    public IEnumerable<MiddlewareAsync<object, object>> Wraps =>
-    [
-        async ( context, argument, next ) =>
-        {
-            using var scope = _logger.BeginScope( "Pipeline" );
-            return await next( context, argument );
-        }
-    ];
-}
-```
-
-Register the provider with DI:
-
-```csharp
-services.AddSingleton<IPipelineMiddlewareProvider, MyMiddlewareProvider>();
-```
-
-### Using UseHooks and UseWraps
-
-For explicit control, use the `UseHooks` and `UseWraps` extension methods to apply the provider's
-middleware at specific points in the pipeline:
-
-```csharp
-var command = PipelineFactory
+var pipeline = PipelineFactory
     .Start<string>()
-    .UseHooks( provider )                    // apply hooks from the provider
-    .Pipe( ( ctx, arg ) => $"hello {arg}" )
-    .Pipe( ( ctx, arg ) => $"{arg}!" )
-    .UseWraps( provider )                    // apply wraps from the provider
+    .WithStepTiming()
+    .Pipe( ( ctx, arg ) => arg.Trim(), "trim" )
+    .Pipe( ( ctx, arg ) => arg.ToUpper(), "upper" )
+    .WithTiming()
     .Build();
 ```
 
-### Using PipelineFactory.Create
+## Share Middleware Across Pipelines
 
-For the common case, use the `PipelineFactory.Create` convenience method. It applies hooks after
-`Start` and wraps before `Build` automatically:
+Repeating `.WithStepTiming()` and `.WithTiming()` in every pipeline is easy to get wrong. There are two ways to define the set
+once:
 
-```csharp
-var command = PipelineFactory.Create<string, string>( provider, builder =>
-    builder
-        .Pipe( ( ctx, arg ) => $"hello {arg}" )
-        .Pipe( ( ctx, arg ) => $"{arg}!" )
-);
-```
+- A [middleware provider](middleware/providers.html) applies one set of middleware to every pipeline that uses it.
+- [Pipeline profiles](pipeline-profiles.html) define a set for each kind of command, and combine them.
 
-This is equivalent to calling `Start`, `UseHooks`, your pipeline steps, `UseWraps`, and `Build`
-manually. The `Create` method is especially useful when many commands share the same provider,
-as it reduces boilerplate and ensures consistent middleware application. For a pipeline that does not return a value, use
-`PipelineFactory.CreateProcedure`.
+## In This Section
 
-See [Commands](command-pattern.html) for an example of using `Create` inside a command class.
-
-## Pipeline Profiles
-
-A middleware provider applies the same middleware to every pipeline that uses it. When some commands need different
-middleware than others, use pipeline profiles instead. A profile defines the middleware for a kind of command, and a
-pipeline factory combines the profiles that a command needs.
-
-See [Pipeline Profiles](pipeline-profiles.html) for details.
+- [Hooks](middleware/hooks.html)
+- [Wraps](middleware/wraps.html)
+- [Execution Order](middleware/ordering.html)
+- [Middleware Providers](middleware/providers.html)
+- [Pipeline Profiles](pipeline-profiles.html)
+- [Exception Mapping](middleware/exception-handling.html)
+- [Retries and Timeouts](middleware/resilience.html)
+- [Transactions](middleware/transactions.html)

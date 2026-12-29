@@ -1,56 +1,112 @@
 ---
-layout: default
 title: Child Pipelines
-description: "Use one pipeline or command as a step in another pipeline, with a shared context."
+description: "Reuse a pipeline as a step in another pipeline, build one inline, and choose whether middleware is inherited."
+parent: Building Pipelines
 nav_order: 5
 ---
 
 # Child Pipelines
 
-The `PipelineFactory` library allows you to use pipelines together. Since pipelines are just functions
-(`FunctionAsync<TStart, TOutput>`), they can be used as input to other pipelines. This allows you to
-create complex data processing flows by reusing and chaining together multiple pipelines.
+A built pipeline has the same signature as a step, so it can be a step in another pipeline.
 
-Each child pipeline is itself a Kleisli arrow -- its own `TStart` is the parent pipeline's current `TOutput`.
-This is the self-similar composition at the heart of the pipeline's monadic design.
-
-Here is an example of how to use pipelines together:
+## Use a Built Pipeline as a Step
 
 ```csharp
-// pipeline2: TStart=string, TOutput=string
-var pipeline2 = PipelineFactory
+var shout = PipelineFactory
     .Start<string>()
-    .Pipe( ( ctx, arg ) => $"{arg} again!" )
+    .Pipe( ( ctx, arg ) => arg.ToUpper() )
+    .Pipe( ( ctx, arg ) => $"{arg}!" )
     .Build();
 
-// pipeline1: TStart=string, TOutput=string
-// PipeAsync feeds pipeline1's TOutput (string) as pipeline2's TStart (string)
-var pipeline1 = PipelineFactory
+var greet = PipelineFactory
     .Start<string>()
-    .Pipe( ( ctx, arg ) => $"hello {arg}" )
-    .PipeAsync( pipeline2 )
+    .Pipe( ( ctx, name ) => $"hello {name}" )
+    .PipeAsync( shout )
     .Build();
 
-var result = await pipeline1( new PipelineContext(), "you" );
+Console.WriteLine( await greet( new PipelineContext(), "you" ) ); // HELLO YOU!
+```
 
-Assert.AreEqual( "hello you again!", result );
+The output type of the outer pipeline at that point must match the input type of the child. Use `CallAsync` to run a pipeline
+that was finished with `BuildAsProcedure`.
+
+Both pipelines run on the same context. The child sees the same items, services, and cancellation token. If the child cancels or
+fails, the outer pipeline stops too.
+
+## Build a Child Inline
+
+`Pipe` and `Call` also accept a builder function. Use it to group steps:
+
+```csharp
+var pipeline = PipelineFactory
+    .Start<string>()
+    .Pipe( ( ctx, arg ) => arg + "1" )
+    .Call( builder => builder
+        .Pipe( ( ctx, arg ) => arg + "2" )
+        .Call( ( ctx, arg ) => Console.WriteLine( $"inside: {arg}" ) )
+    )
+    .Pipe( ( ctx, arg ) => arg + "3" )
+    .Build();
+
+Console.WriteLine( await pipeline( new PipelineContext(), "" ) );
+```
+
+```text title="Output"
+inside: 12
+13
+```
+
+The child inside `Call` changes its own value, and the outer pipeline continues with the value from before.
+
+One reason to group steps is to wrap only some of them. A [wrap](middleware/wraps.html) surrounds the steps before it in its own
+pipeline, so a wrap in a child leaves the steps of the outer pipeline alone:
+
+```csharp
+var pipeline = PipelineFactory
+    .Start<string>()
+    .Pipe( ( ctx, arg ) => arg + "1" )
+    .Pipe( builder => builder
+        .Pipe( ( ctx, arg ) => arg + "2" )
+        .WrapAsync( async ( ctx, arg, next ) => $"{{{await next( ctx, arg )}}}" )
+    )
+    .Pipe( ( ctx, arg ) => arg + "3" )
+    .Build();
+
+Console.WriteLine( await pipeline( new PipelineContext(), "" ) ); // {12}3
+```
+
+## Middleware
+
+The two forms treat hooks differently:
+
+| Child | Hooks of the outer pipeline |
+| ----- | --------------------------- |
+| Built separately, and passed to `PipeAsync` | Surround the child as one step |
+| Built inline | Surround each step of the child |
+
+Pass `inheritMiddleware: false` to an inline child to run it without them:
+
+```csharp
+var pipeline = PipelineFactory
+    .Start<int>()
+    .HookAsync( async ( ctx, arg, next ) =>
+    {
+        Console.WriteLine( $"hook: {ctx.Name}" );
+        return await next( ctx, arg );
+    } )
+    .Pipe( inheritMiddleware: true, builder => builder.Pipe( ( ctx, arg ) => arg + 1, "with" ) )
+    .Pipe( inheritMiddleware: false, builder => builder.Pipe( ( ctx, arg ) => arg + 1, "without" ) )
+    .Build();
+
+Console.WriteLine( await pipeline( new PipelineContext(), 1 ) );
+```
+
+```text title="Output"
+hook: with
+3
 ```
 
 ## Composing Commands
 
-[Commands](command-pattern.html) are injectable wrappers around pipelines. You can compose a command's
-pipeline directly into another pipeline using `PipeAsync`, `CallAsync`, `PipeIf`, or `CallIf`. The
-command's pipeline is used as a step -- the pipeline context flows through without creating a new context.
-
-```csharp
-// commandB is an ICommandFunction<string, string> injected via DI
-
-var pipeline = PipelineFactory
-    .Start<string>()
-    .Pipe( ( ctx, arg ) => $"hello {arg}" )
-    .PipeAsync( commandB )          // compose command's pipeline
-    .Build();
-```
-
-See [Commands](command-pattern.html) for more details.
-
+A [command](command-pattern.html) wraps a pipeline in an injectable class, and can be used as a step in the same way.
+See [Composing Commands](commands/composing.html).
