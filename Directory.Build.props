@@ -23,10 +23,17 @@
 
   <!-- SourceLink / build hygiene -->
   <PropertyGroup>
-    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <!--
+      Only on the build server. It replaces local source paths with /_/, so on a
+      developer's machine the debugger could not find the source files.
+    -->
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
     <Deterministic>true</Deterministic>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <!-- Pack a .snupkg next to each package. dotnet nuget push sends it along with the .nupkg. -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
   <!--
