@@ -1,180 +1,111 @@
 ---
-layout: default
-title: Syntax
-description: "Reference for the pipeline builder: Pipe, Call, PipeIf, CallIf, ForEach, Reduce, WaitAll, Cancel, and CancelWith."
-nav_order: 2
+title: Building Pipelines
+description: "The builder methods at a glance: Pipe, Call, PipeIf, CallIf, ForEach, Reduce, WaitAll, and Cancel, with links to each guide."
+nav_order: 4
 ---
 
-# Pipeline Syntax
+# Building Pipelines
 
-## How Types Flow
-
-Every pipeline starts with `PipelineFactory.Start<TStart>()`. The `TStart` type is invariant -- it never changes throughout composition. Each step receives the previous step's output (`TOutput`) and produces a new output (`TNext`). See [Conventions](conventions.html) for the full type parameter naming guide.
+You build a pipeline by chaining methods between `PipelineFactory.Start<TStart>()` and `Build()`. This page gives an overview,
+and the pages in this section cover each group of methods.
 
 ```csharp
-PipelineFactory.Start<string>()          // TStart=string, TOutput=string
-    .Pipe((ctx, arg) => int.Parse(arg))  // TStart=string, TOutput=int    (Pipe transforms type)
-    .Call((ctx, arg) => Log(arg))        // TStart=string, TOutput=int    (Call preserves type)
-    .Pipe((ctx, arg) => arg.ToString())  // TStart=string, TOutput=string (Pipe transforms type)
-    .Build();                            // -> FunctionAsync<string, string>
+var checkout = PipelineFactory
+    .Start<PlaceOrder>()                                                    // the input
+    .Pipe( ( ctx, request ) => request.Lines )                              // transform
+    .Call( ( ctx, lines ) => ctx.Logger?.LogInformation( "Pricing" ) )      // side effect
+    .Pipe( ( ctx, lines ) => lines.Sum( x => x.Quantity * x.UnitPrice ) )   // transform
+    .PipeIf( ( ctx, total ) => total >= 100, discount => discount           // conditional
+        .Pipe( ( ctx, total ) => total * 0.9m )
+    )
+    .Build();
+
+var request = new PlaceOrder( "c-1", [new OrderLine( "A1", 2, 100 )] );
+
+Console.WriteLine( await checkout( new PipelineContext(), request ) == 180 ); // True
 ```
 
 ## Statements
 
-| Method     | Description | Type Effect |
-| ---------- | ----------- | ----------- |
-| Call       | Execute a `void` statement that does not transform the pipeline output. | Preserves `TOutput` |
-| CallAsync  | Asynchronously execute a `void` statement that does not transform the pipeline output. | Preserves `TOutput` |
-| Pipe       | Execute a statement that transforms the pipeline output. | `TOutput` -> `TNext` |
-| PipeAsync  | Asynchronously execute a statement that transforms the pipeline output. | `TOutput` -> `TNext` |
+A statement is one step. See [Statements](syntax/statements.html).
+
+| Method | Description | Value |
+| ------ | ----------- | ----- |
+| `Pipe`, `PipeAsync` | Run a function, another pipeline, or a [command](command-pattern.html) | Replaced by the result |
+| `Call`, `CallAsync` | Run a procedure or a command for its side effects | Kept |
 
 ## Flow Control
 
-| Method     | Description | Type Effect |
-| ---------- | ----------- | ----------- |
-| Pipe       | Pipes a child pipeline with optional middlewares. | `TOutput` -> `TNext` |
-| PipeAsync  | Pipes a child pipeline or [command](command-pattern.html). | `TOutput` -> `TNext` |
-| PipeIf     | Conditionally pipes a child pipeline or [command](command-pattern.html). | `TOutput` -> `TNext` |
-| Call       | Calls a child pipeline with optional middlewares. | Preserves `TOutput` |
-| CallAsync  | Calls a child pipeline or [command](command-pattern.html) procedure. | Preserves `TOutput` |
-| CallIf     | Conditionally calls a child pipeline or [command](command-pattern.html) procedure. | Preserves `TOutput` |
-| ForEach    | Enumerates a collection pipeline input. | Preserves `TOutput` |
-| Reduce     | Transforms an enumerable pipeline input. | `IEnumerable<TElement>` -> `TNext` |
-| WaitAll    | Waits for concurrent pipelines to complete. | `TOutput` -> `TNext` (via reducer) |
+These take a builder function, and run a child pipeline:
+
+| Method | Description | Value |
+| ------ | ----------- | ----- |
+| [`PipeIf`](syntax/conditional-flow.html#pipeif) | Run a child pipeline when a condition is true | Replaced when it runs |
+| [`CallIf`](syntax/conditional-flow.html#callif) | Run a child pipeline when a condition is true | Kept |
+| [`ForEach`](syntax/collections.html#foreach) | Run a child pipeline for each element | Kept |
+| [`Reduce`](syntax/collections.html#reduce) | Run a child pipeline for each element, and combine the results | Replaced by the total |
+| [`WaitAll`](syntax/parallel.html) | Run several child pipelines at the same time | Replaced by the reducer, or kept |
+| [`Pipe`, `Call`](child-pipeline.html) | Run a child pipeline | Replaced, or kept |
 
 ## Cancellation
 
-| Method     | Description 
-| ---------- | ----------- 
-| Cancel     | Cancels the pipeline after the current step.
-| CancelWith | Cancels the pipeline with a value, after the current step.
+See [Cancellation](syntax/cancellation.html).
 
-## Reference
+| Method | Description |
+| ------ | ----------- |
+| `Cancel` | Stop the pipeline, and return the current value |
+| `CancelWith` | Stop the pipeline, and return a value of your own |
+| `CancelIf` | Stop the pipeline when a condition is true |
 
-### Statements
+## Middleware
 
-- `Call` - Execute a statement that does not transform the pipeline output.
-- `CallAsync` - Asynchronously execute a statement that does not transform the pipeline output.
-- `Pipe` - Execute a statement that transforms the pipeline output.
-- `PipeAsync` - Asynchronously execute a statement that transforms the pipeline output.
+See [Middleware](middleware.html).
 
-In this example notice that `arg + 9` is not returned from the use of `Call`. The `Call` block executes its inner pipeline but discards its result -- the outer pipeline's `TOutput` is preserved.
+| Method | Description |
+| ------ | ----------- |
+| `HookAsync` | Surround each step. Only available right after `Start` |
+| `WrapAsync` | Surround all the steps before it |
+| `UseHooks`, `UseWraps` | Apply the middleware from a provider |
+
+## Finishing
+
+| Method | Returns |
+| ------ | ------- |
+| `Build` | `FunctionAsync<TStart, TOutput>`, which returns the last value |
+| `BuildAsProcedure` | `ProcedureAsync<TStart>`, which returns no value |
+
+`PipelineFactory.Create` and `CreateProcedure` combine `Start` and `Build` in one call:
 
 ```csharp
-var callResult = string.Empty;
+var shout = PipelineFactory.Create<string, string>( builder =>
+    builder
+        .Pipe( ( ctx, arg ) => arg.ToUpper() )
+        .Pipe( ( ctx, arg ) => arg + "!" )
+);
 
-var command = PipelineFactory
-    .Start<string>()                                     // TStart=string, TOutput=string
-    .Pipe( ( ctx, arg ) => arg + "1" )                   // TOutput=string (string->string)
-    .Pipe( ( ctx, arg ) => arg + "2" )                   // TOutput=string
-    .Call( builder => builder                             // Call: TOutput stays string
-        .Call( ( ctx, arg ) => callResult = arg + "3" )  //   inner side-effect
-        .Pipe( ( ctx, arg ) => arg + "9" )               //   inner result discarded
-    )
-    .Pipe( ( ctx, arg ) => arg + "4" )                   // TOutput=string (continues from "12")
+Console.WriteLine( await shout( new PipelineContext(), "hey" ) ); // HEY!
+```
+
+## Pipelines Without Input
+
+`Start()` with no type argument starts a pipeline that takes no input. Its input type is `Arg.Empty`:
+
+```csharp
+var today = PipelineFactory
+    .Start()
+    .Pipe( ( ctx, _ ) => DateTime.Today.DayOfWeek )
     .Build();
 
-var result = await command( new PipelineContext() );
-
-Assert.AreEqual( "124", result );
-Assert.AreEqual( "123", callResult );
+var day = await today( new PipelineContext() );
 ```
 
-### If Conditions
+## In This Section
 
-`PipeIf` allows you to conditionally add a step to the pipeline. You can specify a condition function that determines whether 
-the step should be added, a builder function that creates the step, and an optional flag indicating whether middleware should be inherited.
-
-```csharp
-// Takes a string and returns a number
-var question = PipelineFactory
-    .Start<string>()
-    .PipeIf((ctx, arg) => arg == "Adams", builder => builder
-        .Pipe((ctx, arg) => 42)
-        .Cancel()
-    )
-    .Pipe((ctx, arg) => 0)
-    .Build();
-
-var answer1 = await question(new PipelineContext(), "Adams");
-Assert.AreEqual(42, answer1);
-
-var answer2 = await question(new PipelineContext(), "Smith");
-Assert.AreEqual(0, answer2);
-```
-
-### CallIf
-
-`CallIf` allows you to conditionally call a child pipeline with optional middlewares. You can specify a condition function that determines whether 
-the child pipeline should be called, a builder function that creates the child pipeline, and an optional flag indicating whether middleware should be inherited.
-
-### ForEach
-
-`ForEach` allows you to enumerate a collection pipeline input and apply a pipeline to each element. The `ForEach` preserves the pipeline's `TOutput` -- the inner pipeline processes each `TElement` for its side effects.
-
-```csharp
-var count = 0;
-
-var command = PipelineFactory
-    .Start<string>()                                     // TStart=string, TOutput=string
-    .Pipe( ( ctx, arg ) => arg.Split( ' ' ) )            // TOutput=string[] (string->string[])
-    .ForEach().Type<string>( builder => builder           // TElement=string, TOutput stays string[]
-        .Pipe( ( ctx, arg ) => count += 10 )              //   inner pipeline processes each element
-    )
-    .Pipe( ( ctx, arg ) => count += 5 )                  // TOutput=int (string[]->int via assignment)
-    .Build();
-
-await command( new PipelineContext(), "e f" );
-
-Assert.AreEqual( count, 25 );
-```
-
-### Reduce
-
-`Reduce` allows you to transform an enumerable pipeline input to a single value. You can specify a reducer function
-that defines how the elements should be combined, and a builder function that creates the pipeline for processing the elements. The `.Type<TElement, TNext>()` call specifies the element type and the reduced output type.
-
-```csharp
-var command = PipelineFactory
-     .Start<string>()                                                                     // TStart=string, TOutput=string
-     .Pipe( ( ctx, arg ) => arg.Split( ' ' ) )                                            // TOutput=string[]
-     .Reduce().Type<string, int>( ( aggregate, value ) => aggregate + value, builder => builder  // TElement=string, TNext=int
-         .Pipe( ( ctx, arg ) => int.Parse( arg ) + 10 )                                   //   each element: string->int
-     )
-     .Pipe( ( ctx, arg ) => arg + 5 )                                                     // TOutput=int (int->int)
-     .Build();
-
-var result = await command( new PipelineContext(), "1 2 3 4 5" );
-
-Assert.AreEqual( result, 70 );
-```
-
-### WaitAll
-
-`WaitAll` allows you to wait for concurrent pipelines to complete before continuing. You can specify a set of builders that create
-the pipelines to wait for, and a reducer function that combines the results of the pipelines.
-
-```csharp
-var count = 0;
-
-var command = PipelineFactory
-    .Start<int>()
-    .WaitAll( builders => builders.Create(
-            builder => builder.Pipe( ( ctx, arg ) => Interlocked.Increment( ref count ) ),
-            builder => builder.Pipe( ( ctx, arg ) => Interlocked.Increment( ref count ) )
-        ),
-        reducer: ( ctx, arg, results ) => { return arg + results.Sum( x => (int) x.Result ); }
-    )
-    .Build();
-
-var result = await command( new PipelineContext() );
-
-Assert.AreEqual( 2, count );
-Assert.AreEqual( 3, result );
-```
-
-### Cancellation
-
-`Cancel` method allows you to cancel the pipeline after the current step.
-
-`CancelWith` method allows you to cancel the pipeline with a value after the current step.
+- [Statements](syntax/statements.html)
+- [Conditional Flow](syntax/conditional-flow.html)
+- [Collections](syntax/collections.html)
+- [Parallel Execution](syntax/parallel.html)
+- [Child Pipelines](child-pipeline.html)
+- [Cancellation](syntax/cancellation.html)
+- [Error Handling](syntax/error-handling.html)
+- [The Context](syntax/context.html)

@@ -1,163 +1,118 @@
 ---
-layout: default
 title: Conventions
-description: "How types flow through a pipeline, what TStart, TOutput, and TNext mean, and how builders, binders, and middleware are organized."
-nav_order: 3
+description: "How types flow through a pipeline, what the type parameters mean, and how builders and binders work inside the library."
+parent: Extending Pipelines
+nav_order: 2
 ---
 
 # Conventions
 
-This document describes the conventions for creating builders, binders, and middleware in the Hyperbee Pipeline library. Adhering to these conventions ensures consistency, maintainability, and clarity across the codebase and for all contributors.
+This page explains the design of the library: its names, its types, and what happens when you add a step. Read it if you write extensions,
+or if you want to contribute.
 
-## Monadic Foundations
+## Type Parameters
 
-The Hyperbee Pipeline is monadic. With `TStart` fixed, `PipelineBuilder<TStart, _>` forms a monad over the second type parameter. Each pipeline step is a [Kleisli arrow](https://en.wikipedia.org/wiki/Kleisli_category) (`A -> Task<B>`), and `Pipe` is Kleisli composition.
+| Parameter | Meaning |
+| --------- | ------- |
+| `TStart` | The input of the pipeline. It stays the same from the first step to the last |
+| `TOutput` | The value after the steps so far |
+| `TNext` | The value after the step that is being added |
+| `TElement` | An element of a collection, in `ForEach` and `Reduce` |
+| `TArgument` | The input of a nested block, which can differ from `TOutput` |
 
-| Monad Operation | Pipeline Equivalent | Description |
-|-----------------|---------------------|-------------|
-| **return** / **pure** | `PipelineFactory.Start<TStart>()` | Wraps the identity function into the pipeline |
-| **bind** / **>>=** | `Binder.Bind<TNext>(FunctionAsync<TOutput, TNext>)` | Composes a new step, producing `FunctionAsync<TStart, TNext>` |
+### How Types Flow
 
-This is analogous to how `Reader<R, _>` or `State<S, _>` monads fix their first parameter and operate monadically on the second.
+| Step | Builder after the step | The step itself |
+| ---- | ---------------------- | --------------- |
+| `Start<string>()` | `IPipelineStartBuilder<string, string>` | |
+| `.Pipe( ( ctx, s ) => int.Parse( s ) )` | `IPipelineBuilder<string, int>` | `Function<string, int>` |
+| `.Pipe( ( ctx, n ) => n * 2.5 )` | `IPipelineBuilder<string, double>` | `Function<int, double>` |
+| `.Pipe( ( ctx, d ) => $"{d}" )` | `IPipelineBuilder<string, string>` | `Function<double, string>` |
+| `.Build()` | `FunctionAsync<string, string>` | |
 
-## Generic Type Parameter Naming
-
-### Pipeline-Level Parameters
-
-| Parameter | Role | Where Used |
-|-----------|------|------------|
-| `TStart` | Invariant initial input type | `PipelineBuilder<TStart, TOutput>`, all binders and builders |
-| `TOutput` | Output type of the current step | Builder/binder class parameters |
-| `TNext` | Output type of the next step being composed | `Bind<TNext>()` method parameters |
-| `TElement` | Element type within a collection | `ForEachBlockBinder`, `ReduceBlockBinder` |
-| `TArgument` | Flexible input type for block operations | `BlockBinder.ProcessBlockAsync<TArgument, TNext>` |
+`TStart` remains `string`, while `TOutput` changes with each step.
 
 ### TStart in Delegates
 
-The delegate definitions also use `TStart` as their first type parameter:
+The delegates name their first parameter `TStart` as well, even when they are a step in the middle:
 
-```csharp
-public delegate Task<TOutput> FunctionAsync<in TStart, TOutput>(...);
+```cs
+public delegate Task<TOutput> FunctionAsync<in TStart, TOutput>( IPipelineContext context, TStart argument = default );
 ```
 
-At first glance, this seems inconsistent because these delegates are instantiated with types other than the pipeline's `TStart`:
+This is on purpose. A step has the same shape as a whole pipeline, so `TStart` means the start of this function, whichever it is. It is
+also why a built pipeline can be a step of another one.
 
-```csharp
-FunctionAsync<TOutput, TNext> next       // step function
-FunctionAsync<TElement, TNext> next       // reduce step
-Function<TOutput, bool> condition         // condition predicate
+## Builder Interfaces
+
+| Interface | Methods | After |
+| --------- | ------- | ----- |
+| `IPipelineStartBuilder` | Hooks, and everything below | `Start` |
+| `IPipelineBuilder` | Steps, and wraps | The first step |
+| `IPipelineFinalBuilder` | `Build`, `BuildAsProcedure` | |
+
+This is how the compiler prevents a hook after a step.
+
+## Types in Middleware
+
+| | Type | Why |
+| --- | --- | --- |
+| Hook | `MiddlewareAsync<object, object>` | One hook surrounds many steps, each with its own types |
+| Wrap | `MiddlewareAsync<TStart, TOutput>` | A wrap surrounds one known pipeline |
+| Provider | `MiddlewareAsync<object, object>` | It must fit any pipeline |
+
+## The Theory
+
+With `TStart` fixed, the builder is a [monad](https://en.wikipedia.org/wiki/Monad_(functional_programming)) over its second type
+parameter:
+
+| Operation | In the library |
+| --------- | -------------- |
+| `return` | `PipelineFactory.Start<TStart>()` |
+| `bind` | `Pipe` |
+
+Each step is a function from `A` to `Task<B>`, and `Pipe` composes two of them. You do not need any of this to use the library. In
+practice it means that you can split a chain at any point, or nest a part of it, and get the same result.
+
+## Inside the Library
+
+This part is for contributors. The types here are `internal`.
+
+A **builder** is the public method, such as `Pipe`. It creates a **binder**, which takes the function for the steps so far and returns a new
+one that also runs the next step:
+
+```text
+steps so far     FunctionAsync<TStart, TOutput>
+next step        FunctionAsync<TOutput, TNext>
+Bind returns     FunctionAsync<TStart, TNext>
 ```
 
-**This is intentional and correct.** From a Kleisli perspective, every function is itself a composable pipeline. When a step function is typed as `FunctionAsync<TOutput, TNext>`, `TOutput` is that step's own "start." The naming is self-similar: `TStart` means "the start of *this* composition" at every level of abstraction -- whether "this" is the entire pipeline or a single step.
+All binders derive from three base classes:
 
-### Type Flow Through Composition
-
-The following diagram shows how generic type parameters flow when composing pipeline steps:
-
-```
-PipelineFactory.Start<string>()        -> IPipelineStartBuilder<string, string>
-                                           TStart=string, TOutput=string
-
-.Pipe((ctx, arg) => int.Parse(arg))    -> IPipelineBuilder<string, int>
-                                           TStart=string, TOutput=int
-                                           step function: FunctionAsync<string, int>
-                                                          (step's own TStart=string)
-
-.Pipe((ctx, arg) => arg * 2)           -> IPipelineBuilder<string, int>
-                                           TStart=string, TOutput=int
-                                           step function: FunctionAsync<int, int>
-                                                          (step's own TStart=int)
-
-.Pipe((ctx, arg) => arg.ToString())    -> IPipelineBuilder<string, string>
-                                           TStart=string, TOutput=string
-                                           step function: FunctionAsync<int, string>
-                                                          (step's own TStart=int)
-
-.Build()                               -> FunctionAsync<string, string>
+```text
+Binder                      runs the steps so far, and stops after an error or a cancellation
+├── StatementBinder         runs one function, with hooks
+│   ├── PipeStatementBinder
+│   └── CallStatementBinder
+└── BlockBinder             runs a nested pipeline
+    ├── PipeBlockBinder
+    ├── CallBlockBinder
+    ├── ForEachBlockBinder
+    ├── ReduceBlockBinder
+    └── ConditionalBlockBinder
+        ├── PipeIfBlockBinder
+        ├── CallIfBlockBinder
+        └── WaitAllBlockBinder
 ```
 
-Notice that `TStart` (the pipeline's invariant start type) remains `string` throughout, while `TOutput` evolves with each step. Each step function has its own `TStart` which is the previous step's `TOutput`.
+`HookBinder` and `WrapBinder` compose middleware, and stand alone.
 
-### When to Use TElement vs TArgument
+### Add a New Kind of Step
 
-- **TElement**: Use when operating on individual elements of a collection that flows through the pipeline. Used by `ForEachBlockBinder` and `ReduceBlockBinder` where `TOutput` is `IEnumerable<TElement>`.
-- **TArgument**: Use in `BlockBinder.ProcessBlockAsync<TArgument, TNext>` when the next function's input type may differ from `TOutput` (e.g., in Reduce and ForEach operations where the block processes elements, not the whole collection).
-
-## Builder and Binder Patterns
-
-Builder methods are forward-looking: they always build the "next" step.
-
-```
-CurrentBuilder<TStart, TOutput>  ->  NextBuilder<TStart, TNext>
-                                     via Binder.Bind<TNext>(FunctionAsync<TOutput, TNext>)
-```
-
-- Builders and binders should be designed to maximize composability and type safety.
-- Prefer strongly-typed generics over `object` wherever possible.
-- Use clear, descriptive names for builder and binder classes to indicate their role in the pipeline.
-- Document the expected input and output types in XML comments.
-
-### The Binder Hierarchy
-
-```
-Binder<TStart, TOutput>                  Base class: holds Pipeline function, ProcessPipelineAsync
-|-- StatementBinder<TStart, TOutput>     Adds middleware support, ProcessStatementAsync
-|   |-- PipeStatementBinder              Bind<TNext>: transforms TOutput -> TNext
-|   +-- CallStatementBinder              Bind: side-effect, preserves TOutput
-+-- BlockBinder<TStart, TOutput>         ProcessBlockAsync<TArgument, TNext>
-    |-- PipeBlockBinder                  Bind<TNext>: nested pipeline, TOutput -> TNext
-    |-- CallBlockBinder                  Bind: nested pipeline, preserves TOutput
-    |-- ForEachBlockBinder<.., TElement> Bind: iterates TElement, preserves TOutput
-    |-- ReduceBlockBinder<.., TElement, TNext>  Bind: reduces TElement -> TNext
-    |-- WaitAllBlockBinder               Bind<TNext>: parallel execution with reducer
-    +-- ConditionalBlockBinder           Adds condition evaluation
-        |-- PipeIfBlockBinder            Bind<TNext>: conditional transform
-        +-- CallIfBlockBinder            Bind: conditional side-effect
-```
-
-## Middleware Conventions
-
-### Hook Middleware
-
-Hook middleware is always generic and type-safe. It is inserted at known points in the pipeline where the input and output types are known. Hooks surround **individual** pipeline steps. Always use generic signatures for hook middleware:
-
-```csharp
-public delegate Task<TOutput> MiddlewareAsync<TStart, TOutput>(
-    IPipelineContext context,
-    TStart argument,
-    FunctionAsync<TStart, TOutput> next);
-```
-
-Hooks must be constrained to the start of the pipeline by extending `IPipelineStartBuilder<TStart, TOutput>`.
-
-### Wrap Middleware
-
-Wrap middleware surrounds a **group** of pipeline steps. It must be able to wrap any pipeline segment regardless of its input and output types. To enable this, wrap middleware uses `object` for its input and output types. This is a necessary compromise in C# to allow full compositionality:
-
-```csharp
-MiddlewareAsync<object, object>
-```
-
-When implementing wrap middleware:
-
-- Use `object` for input and output types.
-- Document the expected types and perform runtime checks and casts as needed.
-- Only use this pattern for middleware that must be able to wrap arbitrary pipeline segments.
-
-This distinction allows hook middleware to remain type-safe, while enabling wrap middleware to provide maximum flexibility.
-
-## Extending the Pipeline
-
-- When creating custom builders or binders, follow the established naming and type parameter conventions.
-- Register new pipeline steps using extension methods for discoverability.
-- Provide XML documentation and usage examples for all public APIs.
-- Most customizations can be achieved with extension methods. Binders are internal, so create one only when contributing a new control flow or block structure to the library. See [Extending Pipelines](extending.html).
-
-## Documentation and Examples
-
-- All new builders, binders, and middleware should be documented in the `docs/` directory.
-- Include code samples and diagrams where appropriate.
-
----
-
-For more information, see the [middleware documentation](middleware.html) and the [API reference](index.html).
+1. Try an [extension method](extending.html) or a wrap first. Most ideas need no change to the library.
+2. Derive a binder from the base class that fits, and keep it `internal`.
+3. Add the public extension method, with XML comments, in the `Builders` folder. Offer `inheritMiddleware` if the step takes a nested
+   builder.
+4. Use the type parameter names above.
+5. Test it with an error, a cancellation, and a hook, and not only with a success.
+6. Add it to the guides and to the [Builder Reference](reference/builders.html).

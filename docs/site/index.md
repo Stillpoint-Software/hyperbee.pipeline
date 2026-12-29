@@ -13,7 +13,7 @@ hero:
     dark: ../starlight/src/assets/hyperbee-dark.svg
   actions:
     - text: Get started
-      link: syntax.html
+      link: getting-started.html
       icon: right-arrow
     - text: View on GitHub
       link: https://github.com/Stillpoint-Software/hyperbee.pipeline
@@ -42,170 +42,81 @@ Console.WriteLine( await greet( new PipelineContext(), " Ada " ) ); // Hello Ada
 Console.WriteLine( await greet( new PipelineContext(), " " ) );     // Hello stranger!
 ```
 
-## Getting Started
+## Start Here
 
-Start with [Syntax](syntax.html) for the builder methods, then [Middleware](middleware.html) to add logging, retries, or transactions.
-[Command Pattern](command-pattern.html) shows how to use pipelines in an application with dependency injection.
+<div class="hb-cards">
+<div>
 
-## Documentation Structure
+### Getting Started
 
-- [Syntax](syntax.html): The full builder syntax, with `Pipe`, `Call`, conditional flow, iterators, reduce, and parallel execution.
-- [Conventions](conventions.html): Guidelines for creating builders, binders, and middleware.
-- [Command Pattern](command-pattern.html): Commands as injectable pipeline units: `CommandResult`, boundaries, and composition.
-- [Dependency Injection](dependency-injection.html): Registering pipelines and exposing container services.
-- [Validation](validation.html): Validating pipeline inputs, failure types, and consuming validation results inside and outside HTTP.
-- [Middleware](middleware.html): How to use and implement middleware in pipelines.
-- [Pipeline Profiles](pipeline-profiles.html): How to combine middleware for different groups of commands.
-- [Child Pipelines](child-pipeline.html): Composing pipelines from other pipelines.
-- [Extending Pipelines](extending.html): How to add new steps, middleware, or binders.
-- [Advanced Patterns](advanced-patterns.html): Real-world examples combining extension methods, middleware, and wraps.
+Install the packages, run a pipeline, and learn the ideas behind it.
 
-`Hyperbee.Pipeline` allows you to construct asynchronous fluent pipelines in .NET. A pipeline, in this context, refers to a
-sequence of data processing elements arranged in series, where the output of one element serves as the input for the subsequent
-element.
+[Get started](getting-started.html)
 
-Hyperbee pipelines are composable, reusable, and easy to test. They are designed to be used in a variety of scenarios, such
-as data processing, message handling, and workflow automation.
+</div>
+<div>
 
-Some key features are:
+### Tutorial
 
-- Middleware
-- Hooks and Wraps
-- Middleware providers for cross-cutting concerns
-- Pipeline profiles for composing middleware per command pattern
-- Conditional flows
-- Loops
-- Parallel processing
-- Dependency injection
-- Early returns and cancellation
-- Child pipelines
-- Declarative and imperative validation, with a FluentValidation adapter
-- Command pattern with assembly scanning and DI registration
-- ASP.NET Core integration with RFC 7807 result mapping (`ToResult()`)
+Build an order API in seven parts, from one pipeline to a secured, traced, and tested service.
+
+[Start the tutorial](tutorial.html)
+
+</div>
+<div>
+
+### Building Pipelines
+
+Transform values, branch, loop, run steps in parallel, stop early, and handle errors.
+
+[Read the guides](syntax.html)
+
+</div>
+<div>
+
+### API Reference
+
+Every method, option, and type, by package.
+
+[Open the reference](reference.html)
+
+</div>
+</div>
+
+## Add What Your Application Needs
+
+| Topic | What it covers |
+| ----- | -------------- |
+| [Middleware](middleware.html) | Hooks, wraps, providers, retries, transactions, and exception mapping |
+| [Pipeline Profiles](pipeline-profiles.html) | Different middleware for each kind of command |
+| [Commands](command-pattern.html) | Injectable classes around pipelines, and how to compose them |
+| [Dependency Injection](dependency-injection.html) | Registration, lifetimes, and the services that a pipeline can use |
+| [Validation](validation.html) | FluentValidation, your own validators, and typed failures |
+| [Security](security.html) | Claims checks that run before everything else |
+| [Caching](caching.html) | Memory and distributed caches for steps |
+| [Telemetry](telemetry.html) | Logs, traces, and metrics with OpenTelemetry |
+| [ASP.NET Core](aspnetcore.html) | HTTP responses from command results |
+| [Testing](testing.html) | Test commands with their validators and middleware |
+| [Extending](extending.html) | Steps and middleware of your own |
 
 ## Why Use Pipelines
 
-Pipelines provide a structured approach to managing complex processes, promoting [SOLID](https://en.wikipedia.org/wiki/SOLID)
-principles, including Inversion of Control (IoC) and Separation of Concerns (SoC). They enable composability, making it easier
-to build, test, and maintain your code. By extending the benefits of middleware and request-response pipelines throughout your
-application, you achieve greater modularity, scalability, and flexibility. This is especially critical in domains such as
-healthcare, compliance auditing, identity and roles, and high-security environments where clear boundaries and responsibilities
-are essential. Hyperbee.Pipeline ensures that the advantages of pipelines and middleware are not abandoned at the controller
-implementation, addressing a common gap in many frameworks. By using a functional approach, Hyperbee.Pipeline ensures that your
-pipelines are not only robust and maintainable but also highly adaptable to changing requirements.
+Web frameworks give you middleware up to the edge of your endpoint. Behind it, each operation is on its own: logging,
+transactions, validation, and permission checks get repeated in every service method, a little differently each time.
 
-## Building and Executing Pipelines
+Hyperbee.Pipeline extends the middleware model into your application code.
 
-Pipelines are built using `PipelineFactory`. Once built, a pipeline is just an async function that takes a `PipelineContext` and
-an optional input value as parameters, and returns a result.
+- **Operations read as a list of steps.** Each step does one thing, and can be tested and reused.
+- **Shared behavior is defined once.** Commands choose the middleware for their kind, and cannot forget part of it.
+- **Outcomes are data.** Errors, validation failures, and cancellation are recorded on a context, and mapped to a response in
+  one place.
+- **Everything is a function.** A pipeline can be a step in another pipeline, without adapters.
 
-```csharp
-var command = PipelineFactory
-    .Start<string>()                               // TStart=string, TOutput=string
-    .Pipe( ( ctx, arg ) => $"hello {arg}" )        // TOutput=string (string->string)
-    .Build();                                      // -> FunctionAsync<string, string>
-
-var result = await command( new PipelineContext(), "pipeline" );
-
-Assert.AreEqual( "hello pipeline", result );
-```
-
-The type parameter `TStart` (set by `Start<string>()`) remains invariant throughout the pipeline. Each `Pipe` step can transform the output type (`TOutput`), while `Call` steps preserve it. See [Conventions](conventions.html) for the full type parameter naming guide and the monadic foundations of the pipeline.
-
-## Dependency Injection
-
-Sometimes Pipelines and Pipeline middleware need access to specific container services. This can be
-accomplished by registering services with the `PipelineContextFactory`. This can be done through
-DI configuration, or manually through `PipelineContextFactory.CreateFactory` if you are not using DI.
-
-Pipelines manage dependencies with a specialized container. This allows the implementor to control
-the services that are exposed through the pipeline. If you want to expose all application
-services then you can call `AddPipeline` and pass `includeAllServices: true`.
-
-Register pipelines with DI and provide Pipeline dependencies using the application container.
-
-```csharp
-services.AddPipeline( includeAllServices: true );
-```
-
-Register Pipelines with DI and provide Pipeline dependencies using a specialized container.
-
-```csharp
-services.AddPipeline( (factoryServices, rootProvider) =>
-{
-    factoryServices.AddTransient<IThing, Thing>();
-    factoryServices.ProxyService<IPrincipalProvider>( rootProvider ); // pull from root container
-} );
-```
-
-## Middleware Providers
-
-Use `IPipelineMiddlewareProvider` to define cross-cutting middleware (logging, error mapping, etc.) in
-one place and inject it via DI. The `PipelineFactory.Create` convenience method applies hooks and wraps
-automatically:
-
-```csharp
-var command = PipelineFactory.Create<string, string>( middlewareProvider, builder =>
-    builder
-        .Pipe( ( ctx, arg ) => $"hello {arg}" )
-        .Pipe( ( ctx, arg ) => $"{arg}!" )
-);
-```
-
-For explicit control, use `UseHooks` and `UseWraps` builder extensions. See [Middleware](middleware.html)
-for details.
-
-## Pipeline Profiles
-
-When different kinds of commands need different middleware, define the middleware for each kind in a `PipelineProfile` and
-combine the profiles in an injectable factory. Commands inject the factory and only define their own steps.
-
-See [Pipeline Profiles](pipeline-profiles.html) for a command written with and without profiles.
-
-## Pipeline of Pipelines
-
-The `PipelineFactory` library allows you to use pipelines together. Since pipelines are just functions, they can be used
-as input to other pipelines. This allows you to create complex data processing flows by reusing and chaining together
-multiple pipelines.
-
-Here's an example of how to use pipelines together:
-
-```csharp
-var pipeline2 = PipelineFactory
-    .Start<string>()
-    .Pipe( ( ctx, arg ) => $"{arg} again!" )
-    .Build();
-
-var pipeline1 = PipelineFactory
-    .Start<string>()
-    .Pipe( ( ctx, arg ) => $"hello {arg}" )
-    .PipeAsync( pipeline2 )
-    .Build();
-
-var result = await pipeline1( new PipelineContext(), "you" );
-
-Assert.AreEqual( "hello you again!", result );
-```
-
-## Conditional Flow and Advanced Features
-
-The `PipelineFactory` library provides a variety of builders that allow you to customize the behavior of your pipelines.
-These methods provide powerful functionality for manipulating data as it passes through the pipeline.
-
-- Functions
-- Procedures
-- Conditional Flow
-- Iterators
-- Reduce
-- Parallel execution
-
-## Credits
-
-Hyperbee.Pipeline is built upon the great work of several open-source projects. Special thanks to:
-
-- [Starlight](https://starlight.astro.build/) for the documentation theme.
+This matters most where boundaries and accountability are strict, such as healthcare, finance, and auditing.
 
 ## Contributing
 
-We welcome contributions! Please see our [Contributing Guide](https://github.com/Stillpoint-Software/.github/blob/main/.github/CONTRIBUTING.md)
-for more details.
+We welcome contributions. See the
+[Contributing Guide](https://github.com/Stillpoint-Software/.github/blob/main/.github/CONTRIBUTING.md).
+
+This site is built with [Starlight](https://starlight.astro.build/).
