@@ -64,7 +64,7 @@ public static class PipelineMemoryCacheExtensions
                 .ServiceProvider
                 .GetService<IOptions<PipelineMemoryCacheOptions>>();
 
-            var cacheOption = optionsFunc( argument, defaultCacheOption?.Value ?? new PipelineMemoryCacheOptions() );
+            var cacheOption = optionsFunc( argument, PipelineMemoryCacheOptions.CreateCopy( defaultCacheOption?.Value ) );
 
             if ( cacheOption?.Key != null )
             {
@@ -124,7 +124,7 @@ public static class PipelineMemoryCacheExtensions
                 .ServiceProvider
                 .GetService<IOptions<PipelineMemoryCacheOptions>>();
 
-            var cacheOption = optionsFunc( argument, defaultCacheOption?.Value ?? new PipelineMemoryCacheOptions() );
+            var cacheOption = optionsFunc( argument, PipelineMemoryCacheOptions.CreateCopy( defaultCacheOption?.Value ) );
 
             if ( cacheOption?.Key != null )
             {

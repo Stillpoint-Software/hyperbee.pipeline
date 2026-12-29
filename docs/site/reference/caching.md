@@ -74,6 +74,19 @@ Uses the `IDistributedCache` of the context, and its `ICacheSerializer`, if ther
 `optionsFunc` receives the input and the configured defaults, and returns the options to use. Always set `Key`, on a **new** options object.
 See [Always set the key](../caching.html#always-set-the-key).
 
+### Default Settings
+
+```cs
+public static IServiceCollection AddPipelineDefaultCacheSettings(
+    this IServiceCollection services,
+    DateTimeOffset? absoluteExpiration = null,
+    TimeSpan? absoluteExpirationRelativeToNow = null,
+    CacheItemPriority priority = CacheItemPriority.Normal,
+    PostEvictionCallbackRegistration callbackRegistration = null );
+```
+
+**Namespace:** `Hyperbee.Pipeline`. Sets the defaults for the memory cache. See [Defaults](../caching/memory.html#defaults).
+
 ## ICacheSerializer
 
 ```cs

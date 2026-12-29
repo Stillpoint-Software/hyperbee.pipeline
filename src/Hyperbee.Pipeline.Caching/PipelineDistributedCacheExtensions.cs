@@ -49,8 +49,7 @@ public static class PipelineDistributedCacheExtensions
                 .ServiceProvider
                 .GetService<IOptions<PipelineDistributedCacheOptions>>();
 
-            var cacheOption = optionsFunc( argument,
-                defaultCacheOption?.Value ?? new PipelineDistributedCacheOptions() );
+            var cacheOption = optionsFunc( argument, PipelineDistributedCacheOptions.CreateCopy( defaultCacheOption?.Value ) );
 
             if ( cacheOption?.Key != null )
             {
