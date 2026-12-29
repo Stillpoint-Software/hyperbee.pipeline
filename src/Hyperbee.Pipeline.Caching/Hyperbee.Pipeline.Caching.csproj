@@ -5,10 +5,10 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Authors>Stillpoint Software, Inc.</Authors>
     <Copyright>Stillpoint Software, Inc.</Copyright>
-    <PackageTags>pipeline;caching</PackageTags>
+    <PackageTags>pipeline;caching;cache;memory-cache;distributed-cache;imemorycache;idistributedcache</PackageTags>
     <PackageId>Hyperbee.Pipeline.Caching</PackageId>
     <Title>Hyperbee Pipeline Caching</Title>
-    <Description>Caching for Hyperbee.Pipelines async pipelines</Description>
+    <Description>Memory and distributed caching steps for Hyperbee.Pipeline. Cache the result of a function or a nested pipeline with IMemoryCache or IDistributedCache.</Description>
   </PropertyGroup>
 
   <ItemGroup>

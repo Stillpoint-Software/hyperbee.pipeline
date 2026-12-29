@@ -8,8 +8,8 @@
     <Copyright>Stillpoint Software, Inc.</Copyright>
     <Title>Hyperbee Pipeline TestHelpers</Title>
     <PackageId>Hyperbee.Pipeline.TestHelpers</PackageId>
-    <Description>Test helpers and fixtures for Hyperbee.Pipeline commands and validation</Description>
-    <PackageTags>pipeline;testing;test-helpers</PackageTags>
+    <Description>Test helpers for Hyperbee.Pipeline. Create pipeline contexts with validators and services, mock commands with NSubstitute, and build command results.</Description>
+    <PackageTags>pipeline;testing;unit-testing;test-helpers;mocking;nsubstitute;fluentvalidation</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

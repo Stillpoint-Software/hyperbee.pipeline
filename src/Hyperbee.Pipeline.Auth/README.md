@@ -1,15 +1,17 @@
-# Hyperbee.Pipeline.Claims
+# Hyperbee.Pipeline.Auth
 
-The `Hyperbee.Pipeline.Auth` library is a set of extentsions to `Hyperbee.Pipeline` that adds support for authorization within the pipeline.
+The `Hyperbee.Pipeline.Auth` library is a set of extensions to `Hyperbee.Pipeline` that adds support for authorization within the pipeline.
 
 
 ## Examples
 
 ```csharp
-// Will return the claim if available
+// Runs the child pipeline only when the user has the claim
 var command = PipelineFactory
     .Start<string>()
-    .PipeIfClaim( Claim )
+    .PipeIfClaim( new Claim( "Role", "reader" ), builder => builder
+        .PipeAsync( GetReportAsync )
+    )
     .Build();
 
 ```
@@ -76,7 +78,7 @@ for more, including how to cache commands that check claims.
 
 Sometimes Pipelines and Pipeline middleware need access to specific container services. This can be
 accomplished by registering services with the `PipelineContextFactory`. This can be done through
-DI configuration, or manually through the `PipelineContextFactoryProvider` if you are not using DI.
+DI configuration, or manually through `PipelineContextFactory.CreateFactory` if you are not using DI.
 
 Pipelines manage dependencies with a specialized container. This allows the implementor to control
 the services that are exposed through the pipeline. If you want to expose all application
@@ -93,7 +95,7 @@ Register Pipelines with DI and provide Pipeline dependencies using a specialized
 ```csharp
 services.AddPipeline( (factoryServices, rootProvider) =>
 {
-    factoryServices.AddTransient<IThing>()
+    factoryServices.AddTransient<IThing, Thing>();
     factoryServices.ProxyService<IPrincipalProvider>( rootProvider ); // pull from root container
 } );
 ```
@@ -111,7 +113,7 @@ Or create your own claims principal use for the pipelines:
 ```csharp
 services.AddPipeline( (factoryServices, rootProvider) =>
 {
-    factoryServices.AddClaimPrincipalAccessor( IClaimsPrincipal claimsPrincipal )
+    factoryServices.AddClaimPrincipalAccessor( claimsPrincipalAccessor ); // your IClaimsPrincipalAccessor
 } );
 ```
 
@@ -121,7 +123,7 @@ The `PipelineFactory` library provides a variety of helper methods that allow yo
 
 ### Reduce
 
-The `Reduce` and `ReduceAsync` methods allow you to reduce a sequence of elements to a single value. You can specify a reducer function that defines how the elements should be combined, and a builder function that creates the pipeline for processing the elements.
+The `Reduce` method allows you to reduce a sequence of elements to a single value. You can specify a reducer function that defines how the elements should be combined, and a builder function that creates the pipeline for processing the elements.
 
 ### WaitAll
 
@@ -150,9 +152,9 @@ Assert.AreEqual( 3, result );
 
 The `PipeIf` method allows you to conditionally add a step to the pipeline. You can specify a condition function that determines whether the step should be added, a builder function that creates the step, and an optional flag indicating whether middleware should be inherited.
 
-### ForEach and ForEachAsync
+### ForEach
 
-The `ForEach` and `ForEachAsync` methods allow you to apply a pipeline to each element in a sequence. You can specify a builder function that creates the pipeline for processing the elements.
+The `ForEach` method allows you to apply a pipeline to each element in a sequence. You can specify a builder function that creates the pipeline for processing the elements.
 
 ```csharp
 var count = 0;
@@ -160,7 +162,7 @@ var count = 0;
 var command = PipelineFactory
     .Start<string>()
     .Pipe( ( ctx, arg ) => arg.Split( ' ' ) )
-    .ForEach<string>( builder => builder
+    .ForEach().Type<string>( builder => builder
         .Pipe( ( ctx, arg ) => count += 10 )
     )
     .Pipe( ( ctx, arg ) => count += 5 )
@@ -223,9 +225,9 @@ Assert.AreEqual( "hello pipeline again!", result );
 ## Additional Documentation 
 Classes for building composable async pipelines supporting:
 
-  * [Middleware](https://github.com/Stillpoint-Software/Hyperbee.Pipeline/blob/main/docs/middleware.md)
-  * [Conditional flow](https://github.com/Stillpoint-Software/Hyperbee.Pipeline/blob/main/docs/execution.md)
-  * [Dependency Injection](https://github.com/Stillpoint-Software/Hyperbee.Pipeline/blob/main/docs/dependencyInjection.md)
+  * [Middleware](https://github.com/Stillpoint-Software/Hyperbee.Pipeline/blob/main/docs/site/middleware.md)
+  * [Conditional flow](https://github.com/Stillpoint-Software/Hyperbee.Pipeline/blob/main/docs/site/syntax.md)
+  * [Dependency Injection](https://github.com/Stillpoint-Software/Hyperbee.Pipeline/blob/main/docs/site/dependency-injection.md)
   * Value projections
   * Early returns
   * Child pipelines

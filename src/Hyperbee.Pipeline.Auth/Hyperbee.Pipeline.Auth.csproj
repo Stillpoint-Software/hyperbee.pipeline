@@ -24,10 +24,10 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Authors>Stillpoint Software, Inc.</Authors>
     <Copyright>Stillpoint Software, Inc.</Copyright>
-    <PackageTags>pipeline;auth</PackageTags>
+    <PackageTags>pipeline;auth;authorization;claims;claimsprincipal;aspnetcore;middleware</PackageTags>
     <Title>Hyperbee Pipeline Auth</Title>
     <PackageId>Hyperbee.Pipeline.Auth</PackageId>
-    <Description>Auth for Hyperbee.Pipelines async pipelines</Description>
+    <Description>Claims-based authorization for Hyperbee.Pipeline. Check the ClaimsPrincipal with WithAuth, RequireAuth, or PipeIfClaim before pipeline steps run.</Description>
   </PropertyGroup>
 
   <ItemGroup>

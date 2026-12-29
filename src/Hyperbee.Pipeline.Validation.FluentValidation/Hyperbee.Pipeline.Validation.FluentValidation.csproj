@@ -9,8 +9,8 @@
     <Title>Hyperbee Pipeline FluentValidation</Title>
     <PackageId>Hyperbee.Pipeline.Validation.FluentValidation</PackageId>
     <AssemblyName>Hyperbee.Pipeline.Validation.FluentValidation</AssemblyName>
-    <Description>FluentValidation integration for Hyperbee.Pipeline async pipelines</Description>
-    <PackageTags>pipeline;validation;fluent-validation</PackageTags>
+    <Description>FluentValidation adapter for Hyperbee.Pipeline. Run your AbstractValidator classes as a pipeline step, with rule sets and assembly scanning.</Description>
+    <PackageTags>pipeline;validation;fluentvalidation;fluent-validation;validator;rulesets</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
