@@ -39,7 +39,7 @@ nav_order: 5
 The build fails if `title` or `description` is missing.
 
 Put a child page in the folder of its section, such as `docs/site/middleware/hooks.md`, and add it to `docs/site/docs.projitems`.
-The parent page stays at the top level, such as `docs/site/middleware.md`, and appears first in its section as "Introduction".
+The parent page stays at the top level, such as `docs/site/middleware.md`, and appears first in its section as "Overview".
 
 ## AI and search discovery
 

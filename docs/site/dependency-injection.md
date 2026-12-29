@@ -190,4 +190,4 @@ whatever they pass. This includes the calls that `AddPipeline` makes.
 
 An application with one container never notices. A process that builds several, such as a test run with a `WebApplicationFactory` per
 test class, does: every context uses the services of the first container. Pass `resetFactory: true` to replace the instance, and see
-[Integration tests](testing.html#integration-tests).
+[Integration tests](testing/integration-tests.html).

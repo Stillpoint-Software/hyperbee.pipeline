@@ -162,5 +162,5 @@ success. Use the helper in [Parallel Execution](../syntax/parallel.html#pass-on-
 - Every command that changes or reveals data has a check, preferably through a profile.
 - `RequireAuth` is the last call before `Build`.
 - Checks come before caches, and cache keys contain what the result depends on.
-- Tests cover the denied case. See [Test claims checks](../testing.html#test-claims-checks).
+- Tests cover the denied case. See [Test claims checks](../testing/claims-and-profiles.html#test-claims-checks).
 - Responses and logs do not contain rejected values.

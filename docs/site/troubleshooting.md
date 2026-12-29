@@ -89,7 +89,7 @@ command. For validators, use the `Singleton` lifetime. See [Lifetimes](dependenc
 
 ### The second test uses the services of the first
 
-The context factory is one per process. See [Integration tests](testing.html#integration-tests).
+The context factory is one per process. See [Integration tests](testing/integration-tests.html).
 
 ### "AsyncLocal context not found or mismatched"
 

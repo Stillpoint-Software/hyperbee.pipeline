@@ -68,6 +68,9 @@
     <None Include="$(MSBuildThisFileDirectory)telemetry\logging.md" />
     <None Include="$(MSBuildThisFileDirectory)telemetry\metrics.md" />
     <None Include="$(MSBuildThisFileDirectory)telemetry\tracing.md" />
+    <None Include="$(MSBuildThisFileDirectory)testing\claims-and-profiles.md" />
+    <None Include="$(MSBuildThisFileDirectory)testing\integration-tests.md" />
+    <None Include="$(MSBuildThisFileDirectory)testing\substitutes.md" />
     <None Include="$(MSBuildThisFileDirectory)tutorial\commands.md" />
     <None Include="$(MSBuildThisFileDirectory)tutorial\pipeline.md" />
     <None Include="$(MSBuildThisFileDirectory)tutorial\profiles.md" />

@@ -31,8 +31,9 @@ export function sidebarFromFrontMatter(dir) {
       .sort((a, b) => order(a) - order(b) || a.title.localeCompare(b.title))
       .map((page) => {
         const items = childrenOf(page.title);
-        return items.length
-          ? { label: page.title, items: [{ label: 'Introduction', slug: page.slug }, ...items] }
+        // Every top-level page is a section, so that one without children doesn't look like an empty heading.
+        return items.length || !parent
+          ? { label: page.title, items: [{ label: 'Overview', slug: page.slug }, ...items] }
           : { label: page.title, slug: page.slug };
       });
 

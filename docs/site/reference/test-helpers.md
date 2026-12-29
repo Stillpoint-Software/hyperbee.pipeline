@@ -100,4 +100,4 @@ public static CommandResult<TOutput> CreateWithException<TOutput>(
 ```
 
 The context of these results is a substitute, on which `Success` is always `false`. See
-[Substitute a command](../testing.html#substitute-a-command).
+[Substitute a command](../testing/substitutes.html).
