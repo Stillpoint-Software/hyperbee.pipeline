@@ -1,6 +1,7 @@
 ---
 layout: default
 title: Middleware
+description: "Add logging, transactions, and other cross-cutting behavior with hooks, wraps, and middleware providers."
 nav_order: 5
 ---
 
@@ -8,9 +9,9 @@ nav_order: 5
 
 ## Extending Pipelines
 
-The preferred way to add new pipeline steps or behaviors is by writing extension methods. This approach is simple, type-safe, and leverages C#'s strengths. Only create a new binder if you need to introduce a fundamentally new control flow or block structure.
+The preferred way to add new pipeline steps or behaviors is by writing extension methods. This approach is simple, type-safe, and leverages C#'s strengths. For custom control flow, such as a retry, write a `Wrap`. The binder types are internal to the library.
 
-See [Extending Pipelines](extending.md) for best practices and examples.
+See [Extending Pipelines](extending.html) for best practices and examples.
 
 Pipelines support custom middleware. Custom middleware can be created by implementing an extension method that uses a `Hook` or `Wrap` builder.
 
@@ -210,7 +211,7 @@ _output:_
 [02] end (result = input: 1)
 ```
 
-:warning: In this case both hooks are executed from the inside out (which appears as reverse order) before the main pipe step.
+**Warning:** In this case both hooks are executed from the inside out (which appears as reverse order) before the main pipe step.
 
 #### Usage with child pipeline:
 
@@ -242,7 +243,7 @@ _output:_
 [04] end (result = hello 3, again!)
 ```
 
-:warning: In this case because the child pipeline does not inherit the parent middleware only the one "jim" hook wraps the `$"hello {++arg}"` step.
+**Warning:** In this case because the child pipeline does not inherit the parent middleware only the one "jim" hook wraps the `$"hello {++arg}"` step.
 
 ## Middleware Provider
 
@@ -325,7 +326,7 @@ manually. The `Create` method is especially useful when many commands share the 
 as it reduces boilerplate and ensures consistent middleware application. For a pipeline that does not return a value, use
 `PipelineFactory.CreateProcedure`.
 
-See [Commands](command-pattern.md) for an example of using `Create` inside a command class.
+See [Commands](command-pattern.html) for an example of using `Create` inside a command class.
 
 ## Pipeline Profiles
 
@@ -333,4 +334,4 @@ A middleware provider applies the same middleware to every pipeline that uses it
 middleware than others, use pipeline profiles instead. A profile defines the middleware for a kind of command, and a
 pipeline factory combines the profiles that a command needs.
 
-See [Pipeline Profiles](pipeline-profiles.md) for details.
+See [Pipeline Profiles](pipeline-profiles.html) for details.

@@ -1,6 +1,7 @@
 ---
 layout: default
 title: Validation
+description: "Validate pipeline input with FluentValidation or custom validators, and map failures to HTTP responses or exceptions."
 nav_order: 4
 ---
 
@@ -104,6 +105,8 @@ services.AddPipelineValidation(config =>
 If you register FluentValidation validators separately (e.g. with `AddValidatorsFromAssemblyContaining`), omit the scanner:
 
 ```csharp
+using FluentValidation;
+
 services.AddValidatorsFromAssemblyContaining<OrderValidator>();
 services.AddPipelineValidation(config => config.UseFluentValidation());
 ```
@@ -144,6 +147,8 @@ var command = PipelineFactory
 ### Validation with RuleSets
 
 ```csharp
+using FluentValidation;
+
 public class OrderValidator : AbstractValidator<Order>
 {
     public OrderValidator()
@@ -257,7 +262,7 @@ var command = PipelineFactory
 ### Checking Validation State
 
 ```csharp
-.PipeAsync(async (ctx, order) => {
+.CallAsync(async (ctx, order) => {
     if (ctx.IsValid())
     {
         // Validation passed
@@ -292,6 +297,7 @@ using Hyperbee.Pipeline.Validation;
 The validation system includes specialized failure types for HTTP scenarios:
 
 ```csharp
+using Hyperbee.Pipeline.Auth; // GetClaimsPrincipal
 using Hyperbee.Pipeline.Validation;
 
 .PipeAsync(async (ctx, order) => {
@@ -303,7 +309,7 @@ using Hyperbee.Pipeline.Validation;
         return null;
     }
 
-    if (!ctx.User.CanAccessOrder(existingOrder))
+    if (!ctx.GetClaimsPrincipal().CanAccessOrder(existingOrder))
     {
         ctx.FailAfter(new UnauthorizedValidationFailure("Order", "Access denied"));
         return null;
@@ -390,7 +396,7 @@ app.MapPost("/orders", async (Order order, ICommandFunction<Order, OrderResult> 
 
 Any lambda not provided falls back to the default behavior.
 
-See the [AspNetCore README](../src/Hyperbee.Pipeline.AspNetCore/README.md) for full details on
+See the [AspNetCore README](https://github.com/Stillpoint-Software/hyperbee.pipeline/blob/main/src/Hyperbee.Pipeline.AspNetCore/README.md) for full details on
 `ResultMapper` and all `ToResult` overloads.
 
 ## Consuming Commands Outside HTTP
@@ -509,10 +515,10 @@ You can mix FluentValidation and custom validators:
 
 ```csharp
 // Some models use FluentValidation
-public class OrderValidator : AbstractValidator<Order> { }
+public class OrderValidator : AbstractValidator<Order> { /* rules */ }
 
-// Other models use custom validators
-public class PaymentValidator : IValidator<Payment> { }
+// Other models implement Hyperbee.Pipeline.Validation.IValidator<T>
+public class PaymentValidator : IValidator<Payment> { /* see CustomOrderValidator above */ }
 
 // In Startup.cs
 services.AddPipelineValidation(config =>
@@ -615,6 +621,6 @@ Adapter that integrates FluentValidation:
 ---
 
 For more information, see:
-- [ASP.NET Core Integration](aspnetcore.md)
-- [Middleware Documentation](middleware.md)
+- [ASP.NET Core Integration](#aspnet-core-integration)
+- [Middleware Documentation](middleware.html)
 - [FluentValidation Documentation](https://docs.fluentvalidation.net/)

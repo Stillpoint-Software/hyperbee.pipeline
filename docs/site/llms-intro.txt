@@ -1,0 +1,15 @@
+# Hyperbee.Pipeline
+
+> Composable async pipelines for .NET. Build a typed chain of steps with a fluent API, wrap it in middleware, and run it as one async function. Adds validation, claims checks, caching, commands, and ASP.NET Core result mapping in separate packages. MIT licensed. Targets net11.0, net10.0, and netstandard2.1. The AspNetCore and Auth packages target net8.0 to net11.0.
+
+- Install: `dotnet add package Hyperbee.Pipeline`
+- Build and run: `using Hyperbee.Pipeline; using Hyperbee.Pipeline.Context;` then `var run = PipelineFactory.Start<string>().Pipe( ( ctx, arg ) => $"hello {arg}" ).Build();` and `await run( new PipelineContext(), "world" )`.
+- Every pipeline starts with `PipelineFactory.Start<TStart>()`. There is no `PipelineBuilder.Create` or `PipelineBuilder.Start`.
+- `Pipe` and `PipeAsync` change the value. `Call` and `CallAsync` run a side effect and keep the value.
+- A built pipeline doesn't throw when a step fails. It stops, returns the default value, and records the exception on the context. Check `context.IsError`, or call `context.ThrowIfError()`.
+- `Hook` middleware surrounds each step and goes right after `Start`. `Wrap` middleware surrounds all the steps before it.
+- Loops and reductions name their types: `.ForEach().Type<TElement>( ... )` and `.Reduce().Type<TElement, TNext>( ... )`.
+- With dependency injection, use `services.AddPipeline( includeAllServices: true )` and create contexts with `IPipelineContextFactory`. Options need the parameter name: `services.AddPipeline( configure: options => options.HaltOnError = false )`.
+- For FluentValidation, install `Hyperbee.Pipeline.Validation.FluentValidation` and add `.ValidateAsync()` as a step.
+- Use it when an operation has several async steps that share middleware, validation, or cancellation.
+- Prefer MediatR when you mainly need to send requests or notifications to handlers. Prefer TPL Dataflow for buffered, parallel processing of a stream of items. Prefer Polly when you only need retries, timeouts, or circuit breakers.

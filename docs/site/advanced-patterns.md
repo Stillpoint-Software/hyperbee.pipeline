@@ -1,6 +1,7 @@
 ---
 layout: default
 title: Advanced Patterns
+description: "Combine a logging hook, a custom step, and a retry wrap in one Hyperbee.Pipeline pipeline."
 nav_order: 7
 ---
 
@@ -94,4 +95,4 @@ This example demonstrates how to combine middleware, extension methods, and a wr
 
 ---
 
-For more, see [Extending Pipelines](extending.md) and [Middleware](middleware.md).
+For more, see [Extending Pipelines](extending.html) and [Middleware](middleware.html).

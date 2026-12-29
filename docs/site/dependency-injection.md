@@ -1,6 +1,7 @@
 ---
 layout: default
 title: Dependency Injection
+description: "Register pipelines with AddPipeline, choose which services they can use, and configure options, profiles, and middleware providers."
 nav_order: 3
 ---
 
@@ -22,7 +23,7 @@ services.AddPipeline();
 
 Sometimes Pipelines and Pipeline middleware need access to specific container services. This can be
 accomplished by registering services with the `PipelineContextFactory`. This can be done through
-DI configuration, or manually through the `PipelineContextFactoryProvider` if you are not using DI.
+DI configuration, or manually through `PipelineContextFactory.CreateFactory` if you are not using DI.
 
 Pipelines manage dependencies with a specialized container. This allows the implementor to control
 the services that are exposed through the pipeline. If you want to expose all application
@@ -41,7 +42,7 @@ Register Pipelines with DI and provide Pipeline dependencies using a specialized
 ```csharp
 services.AddPipeline( (factoryServices, rootProvider) =>
 {
-    factoryServices.AddTransient<IThing>()
+    factoryServices.AddTransient<IThing, Thing>();
     factoryServices.ProxyService<IPrincipalProvider>( rootProvider ); // pull from root container
 } );
 ```
@@ -51,11 +52,11 @@ services.AddPipeline( (factoryServices, rootProvider) =>
 Pipeline-wide behavior is configured with a `configure` delegate accepted by every
 `AddPipeline` overload. Currently this exposes `HaltOnError` (default `true`), which
 controls whether a step error halts the pipeline. See
-[Halt-on-Error and the Boundary Model](command-pattern.md#halt-on-error-and-the-boundary-model).
+[Halt-on-Error and the Boundary Model](command-pattern.html#halt-on-error-and-the-boundary-model).
 
 ```csharp
 // restore the prior run-through-on-error behavior
-services.AddPipeline( options => options.HaltOnError = false );
+services.AddPipeline( configure: options => options.HaltOnError = false );
 
 // composes with the other overloads
 services.AddPipeline( includeAllServices: true, configure: options => options.HaltOnError = false );
@@ -66,7 +67,7 @@ Register Pipeline services manually and provide Pipeline dependencies using a sp
 
 ```csharp
 var serviceProvider = new ServiceCollection()
-       .AddTransient<IPrincipalProvider>()
+       .AddTransient<IPrincipalProvider, PrincipalProvider>()
        .BuildServiceProvider();
    
 PipelineContextFactory.CreateFactory( serviceProvider );
@@ -79,14 +80,14 @@ Once you have registered pipeline services, custom middleware can get service in
 by accessing the `context.ServiceProvider` property.
 
 ```csharp
-context.ServiceProvider.GetRequiredService<IPrincipleProvider>()
+context.ServiceProvider.GetRequiredService<IPrincipalProvider>();
 ```
 
 ## Middleware Provider
 
 Register an `IPipelineMiddlewareProvider` to inject cross-cutting hooks and wraps into pipelines
 via DI. Commands that accept the provider can use `PipelineFactory.Create` to apply the middleware
-automatically. See [Middleware](middleware.md) for details.
+automatically. See [Middleware](middleware.html) for details.
 
 ```csharp
 services.AddSingleton<IPipelineMiddlewareProvider, MyMiddlewareProvider>();
@@ -95,7 +96,7 @@ services.AddSingleton<IPipelineMiddlewareProvider, MyMiddlewareProvider>();
 ## Pipeline Profiles
 
 Register each of your profiles and factories with DI. Commands inject the factory for the middleware they need.
-See [Pipeline Profiles](pipeline-profiles.md) for how to define them, and how to replace a
+See [Pipeline Profiles](pipeline-profiles.html) for how to define them, and how to replace a
 profile per environment.
 
 ```csharp
@@ -109,7 +110,7 @@ The default lifetime is transient. Pass a `ServiceLifetime` to change it.
 ## Result Mapper
 
 Subclass `ResultMapper` to apply shared exception-to-HTTP-status mapping across endpoints.
-See the [AspNetCore README](../src/Hyperbee.Pipeline.AspNetCore/README.md) for details.
+See the [AspNetCore README](https://github.com/Stillpoint-Software/hyperbee.pipeline/blob/main/src/Hyperbee.Pipeline.AspNetCore/README.md) for details.
 
 ```csharp
 services.AddSingleton<ResultMapper, ConflictResultMapper>();
