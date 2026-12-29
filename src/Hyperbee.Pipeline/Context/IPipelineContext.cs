@@ -10,6 +10,13 @@ public interface IPipelineContext
     IServiceProvider ServiceProvider { get; init; }
 
     Exception Exception { get; set; }
+
+    /// <summary>
+    /// Where the exception came from: the names of the steps from the outermost to the one that failed, such as
+    /// <c>PriceCommand &gt; LoadPriceAsync</c>. <c>null</c> if there is no exception, or if it was not thrown by a step.
+    /// </summary>
+    string FailedStep => null;
+
     bool Throws { get; }
     bool HaltOnError { get; }
 

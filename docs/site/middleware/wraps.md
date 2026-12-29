@@ -96,7 +96,8 @@ cancellation value later, so do not replace a `null` result with something else 
 
 ## Name a Wrap
 
-The second argument names the wrap. Inside it, `context.Name` returns that name:
+The second argument names the wrap. Inside it, `context.Name` returns that name. The default is the name of the method that adds the wrap,
+such as `WithLogging`.
 
 ```csharp
 var pipeline = PipelineFactory

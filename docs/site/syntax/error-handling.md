@@ -57,6 +57,26 @@ Broken
 
 The branches of `WaitAll` are the exception to this rule. See [Parallel Execution](parallel.html#handle-errors-in-a-branch).
 
+## Find the Step that Failed
+
+`context.FailedStep` names the step that threw, after the names of the commands and wraps around it:
+
+```csharp
+var pipeline = PipelineFactory
+    .Start<string>()
+    .Pipe( ( ctx, arg ) => arg.Trim() )
+    .Pipe( ( ctx, arg ) => int.Parse( arg ), "parse" )
+    .WrapAsync( async ( ctx, arg, next ) => await next( ctx, arg ), "import" )
+    .Build();
+
+var context = new PipelineContext();
+await pipeline( context, "abc" );
+
+Console.WriteLine( context.FailedStep ); // import > parse
+```
+
+A failure in a branch of `WaitAll` is on the [context of the branch](parallel.html#handle-errors-in-a-branch), and so is its `FailedStep`.
+
 ## Rethrow at the Edge
 
 Call `ThrowIfError` when the caller expects exceptions. It rethrows the original exception with its stack trace, and does nothing

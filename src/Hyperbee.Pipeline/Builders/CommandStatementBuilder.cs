@@ -2,6 +2,7 @@
 using Hyperbee.Pipeline.Commands;
 using Hyperbee.Pipeline.Context;
 using Hyperbee.Pipeline.Extensions.Implementation;
+using Hyperbee.Pipeline.Internal;
 
 namespace Hyperbee.Pipeline;
 
@@ -15,7 +16,7 @@ public static class CommandStatementBuilder
         string name
     )
     {
-        return parent.PipeAsync( command.PipelineFunction, name );
+        return PipeStatementBuilder<TStart, TOutput>.PipeAsync( parent, command.PipelineFunction, null, name ?? StepName.From( command.GetType() ) );
     }
 
     public static IPipelineBuilder<TStart, TNext> PipeAsync<TStart, TOutput, TNext>(
@@ -24,7 +25,7 @@ public static class CommandStatementBuilder
         Action<IPipelineContext> config = null
     )
     {
-        return parent.PipeAsync( command.PipelineFunction, config );
+        return PipeStatementBuilder<TStart, TOutput>.PipeAsync( parent, command.PipelineFunction, config, StepName.From( command.GetType() ) );
     }
 
     // CallAsync: run a command's pipeline for side effects, preserve input
@@ -35,7 +36,7 @@ public static class CommandStatementBuilder
         string name
     )
     {
-        return parent.CallAsync( command.PipelineFunction, name );
+        return CallStatementBuilder<TStart, TOutput>.CallAsync( parent, command.PipelineFunction, null, name ?? StepName.From( command.GetType() ) );
     }
 
     public static IPipelineBuilder<TStart, TOutput> CallAsync<TStart, TOutput>(
@@ -44,7 +45,7 @@ public static class CommandStatementBuilder
         Action<IPipelineContext> config = null
     )
     {
-        return parent.CallAsync( command.PipelineFunction, config );
+        return CallStatementBuilder<TStart, TOutput>.CallAsync( parent, command.PipelineFunction, config, StepName.From( command.GetType() ) );
     }
 
     // PipeIf: conditionally transform value through a command's pipeline
@@ -64,7 +65,8 @@ public static class CommandStatementBuilder
         {
             Function = new PipeIfBlockBinder<TStart, TOutput>( condition, parentFunction )
                 .Bind( command.PipelineFunction ),
-            Middleware = parentMiddleware
+            Middleware = parentMiddleware,
+            LastStep = new StepNode( StepNode.Of( parent ), StepKind.PipeIf, StepName.From( command.GetType() ), inner: StepNode.Of( command.PipelineFunction ) )
         };
     }
 
@@ -91,7 +93,8 @@ public static class CommandStatementBuilder
         {
             Function = new CallIfBlockBinder<TStart, TOutput>( condition, parentFunction )
                 .Bind( wrappedFunction ),
-            Middleware = parentMiddleware
+            Middleware = parentMiddleware,
+            LastStep = new StepNode( StepNode.Of( parent ), StepKind.CallIf, StepName.From( command.GetType() ), inner: StepNode.Of( command.PipelineFunction ) )
         };
     }
 
@@ -107,7 +110,8 @@ public static class CommandStatementBuilder
         ArgumentNullException.ThrowIfNull( command );
         ArgumentNullException.ThrowIfNull( selector );
 
-        return parent.Pipe( selector ).PipeAsync( command.PipelineFunction, config );
+        var selected = PipeStatementBuilder<TStart, TOutput>.Pipe( parent, selector, name: nameof( selector ) );
+        return selected.PipeAsync( command, config );
     }
 
     // CallAsync with selector: map TOutput -> TInput before running procedure, preserve TOutput
@@ -125,6 +129,6 @@ public static class CommandStatementBuilder
         ProcedureAsync<TOutput> adapted = async ( context, argument ) =>
             await command.PipelineFunction( context, selector( context, argument ) ).ConfigureAwait( false );
 
-        return parent.CallAsync( adapted, config );
+        return CallStatementBuilder<TStart, TOutput>.CallAsync( parent, adapted, config, StepName.From( command.GetType() ), inner: StepNode.Of( command.PipelineFunction ) );
     }
 }

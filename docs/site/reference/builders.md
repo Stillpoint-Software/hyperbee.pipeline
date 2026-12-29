@@ -54,22 +54,32 @@ A statement runs one function. [Hooks](../middleware/hooks.html) surround it.
 public static IPipelineBuilder<TStart, TNext> Pipe<TStart, TOutput, TNext>(
     this IPipelineBuilder<TStart, TOutput> parent,
     Function<TOutput, TNext> next,
-    string name );
+    string name,
+    [CallerFilePath] string file = null,
+    [CallerLineNumber] int line = 0 );
 
 public static IPipelineBuilder<TStart, TNext> Pipe<TStart, TOutput, TNext>(
     this IPipelineBuilder<TStart, TOutput> parent,
     Function<TOutput, TNext> next,
-    Action<IPipelineContext> config = null );
+    Action<IPipelineContext> config = null,
+    [CallerArgumentExpression( nameof( next ) )] string expression = null,
+    [CallerFilePath] string file = null,
+    [CallerLineNumber] int line = 0 );
 
 public static IPipelineBuilder<TStart, TNext> PipeAsync<TStart, TOutput, TNext>(
     this IPipelineBuilder<TStart, TOutput> parent,
     FunctionAsync<TOutput, TNext> next,
-    string name );
+    string name,
+    [CallerFilePath] string file = null,
+    [CallerLineNumber] int line = 0 );
 
 public static IPipelineBuilder<TStart, TNext> PipeAsync<TStart, TOutput, TNext>(
     this IPipelineBuilder<TStart, TOutput> parent,
     FunctionAsync<TOutput, TNext> next,
-    Action<IPipelineContext> config = null );
+    Action<IPipelineContext> config = null,
+    [CallerArgumentExpression( nameof( next ) )] string expression = null,
+    [CallerFilePath] string file = null,
+    [CallerLineNumber] int line = 0 );
 ```
 
 Runs the function and passes its **result** to the next step.
@@ -80,22 +90,32 @@ Runs the function and passes its **result** to the next step.
 public static IPipelineBuilder<TStart, TOutput> Call<TStart, TOutput>(
     this IPipelineBuilder<TStart, TOutput> parent,
     Procedure<TOutput> next,
-    string name );
+    string name,
+    [CallerFilePath] string file = null,
+    [CallerLineNumber] int line = 0 );
 
 public static IPipelineBuilder<TStart, TOutput> Call<TStart, TOutput>(
     this IPipelineBuilder<TStart, TOutput> parent,
     Procedure<TOutput> next,
-    Action<IPipelineContext> config = null );
+    Action<IPipelineContext> config = null,
+    [CallerArgumentExpression( nameof( next ) )] string expression = null,
+    [CallerFilePath] string file = null,
+    [CallerLineNumber] int line = 0 );
 
 public static IPipelineBuilder<TStart, TOutput> CallAsync<TStart, TOutput>(
     this IPipelineBuilder<TStart, TOutput> parent,
     ProcedureAsync<TOutput> next,
-    string name );
+    string name,
+    [CallerFilePath] string file = null,
+    [CallerLineNumber] int line = 0 );
 
 public static IPipelineBuilder<TStart, TOutput> CallAsync<TStart, TOutput>(
     this IPipelineBuilder<TStart, TOutput> parent,
     ProcedureAsync<TOutput> next,
-    Action<IPipelineContext> config = null );
+    Action<IPipelineContext> config = null,
+    [CallerArgumentExpression( nameof( next ) )] string expression = null,
+    [CallerFilePath] string file = null,
+    [CallerLineNumber] int line = 0 );
 ```
 
 Runs the function and passes its **input** to the next step.
@@ -105,8 +125,9 @@ Runs the function and passes its **input** to the next step.
 | Parameter | Description |
 | --------- | ----------- |
 | `next` | The function to run. A lambda or a method |
-| `name` | The name of the step, for middleware and logs. The default is the name of the method |
+| `name` | The name of the step, for middleware and logs. The default is the name of the method, or the text of the lambda |
 | `config` | Changes the context before the step runs, such as `ctx => ctx.Name = "price"` |
+| `expression`, `file`, `line` | Filled in by the compiler. They name the step and say where it was added. Leave them out |
 
 ## Commands as Steps
 
@@ -343,3 +364,25 @@ public interface IPipelineBuilder<in TStart, TOutput> : IPipelineFinalBuilder<TS
 
 The built function records exceptions on the context and does not throw them. See [Error Handling](../syntax/error-handling.html). It can be
 run many times and at the same time, each run with a context of its own.
+
+## Describe a Pipeline
+
+```cs
+public static IReadOnlyList<PipelineStep> GetSteps<TStart, TOutput>( this FunctionAsync<TStart, TOutput> pipeline );
+
+public static IReadOnlyList<PipelineStep> GetSteps<TStart>( this ProcedureAsync<TStart> pipeline );
+
+public static string Describe<TStart, TOutput>( this FunctionAsync<TStart, TOutput> pipeline );
+
+public static string Describe<TStart>( this ProcedureAsync<TStart> pipeline );
+```
+
+`GetSteps` returns the steps of a built pipeline, and `Describe` returns them as text. Both are empty for a function that a builder did
+not create. See [See the steps of a pipeline](../troubleshooting/debugging.html#see-the-steps-of-a-pipeline).
+
+| `PipelineStep` | Type | Description |
+| -------------- | ---- | ----------- |
+| `Kind` | `string` | The method that added the step, such as `Pipe` or `Wrap`. A branch of `WaitAll` is a `Branch` |
+| `Name` | `string` | The name of the step, or `null` for a block. A name that a configure action sets is not known until the step runs |
+| `Location` | `string` | The file and line where the step was added, or `null` |
+| `Steps` | `IReadOnlyList<PipelineStep>` | The steps inside this one |

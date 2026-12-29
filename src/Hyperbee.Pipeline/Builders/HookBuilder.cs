@@ -1,5 +1,6 @@
 ﻿using Hyperbee.Pipeline.Binders;
 using Hyperbee.Pipeline.Extensions.Implementation;
+using Hyperbee.Pipeline.Internal;
 
 namespace Hyperbee.Pipeline;
 
@@ -37,7 +38,8 @@ internal static class HookBuilder<TStart, TOutput>
         return new PipelineBuilder<TStart, TOutput>
         {
             Function = parentFunction,
-            Middleware = new HookBinder<object, object>( parentMiddleware ).Bind( functionMiddleware )
+            Middleware = new HookBinder<object, object>( parentMiddleware ).Bind( functionMiddleware ),
+            LastStep = new StepNode( StepNode.Of( parent ), StepKind.Hook, StepName.From( functionMiddleware ) )
         };
     }
 

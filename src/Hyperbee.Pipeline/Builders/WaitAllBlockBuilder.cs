@@ -1,6 +1,7 @@
 ﻿using Hyperbee.Pipeline.Binders;
 using Hyperbee.Pipeline.Context;
 using Hyperbee.Pipeline.Extensions.Implementation;
+using Hyperbee.Pipeline.Internal;
 
 namespace Hyperbee.Pipeline;
 
@@ -92,15 +93,19 @@ internal static class WaitAllBlockBuilder<TStart, TOutput>
 
         var (parentFunction, parentMiddleware) = parent.GetPipelineFunction();
 
-        var functions = builderInstances
-            .Select( builder => new { builder, block = PipelineFactory.Start<TOutput>( inheritMiddleware ? parentMiddleware : null ) } )
-            .Select( x => x.builder( x.block ).CastFunction<TOutput, object>() )
+        var inner = builderInstances
+            .Select( builder => builder( PipelineFactory.Start<TOutput>( inheritMiddleware ? parentMiddleware : null ) ) )
+            .ToArray();
+
+        var functions = inner
+            .Select( x => x.CastFunction<TOutput, object>() )
             .ToArray();
 
         return new PipelineBuilder<TStart, TNext>
         {
             Function = new WaitAllBlockBinder<TStart, TOutput>( parentFunction, parentMiddleware, config ).Bind( functions, reducer ),
-            Middleware = parentMiddleware
+            Middleware = parentMiddleware,
+            LastStep = new StepNode( StepNode.Of( parent ), StepKind.WaitAll, null, inner: inner.Select( StepNode.Of ).ToArray() )
         };
     }
 }

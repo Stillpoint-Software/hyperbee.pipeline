@@ -1,5 +1,4 @@
-﻿using System.Reflection;
-using Hyperbee.Pipeline.Binders.Abstractions;
+﻿using Hyperbee.Pipeline.Binders.Abstractions;
 using Hyperbee.Pipeline.Context;
 
 namespace Hyperbee.Pipeline.Binders;
@@ -11,10 +10,8 @@ internal class PipeStatementBinder<TStart, TOutput> : StatementBinder<TStart, TO
     {
     }
 
-    public FunctionAsync<TStart, TNext> Bind<TNext>( FunctionAsync<TOutput, TNext> next, MethodInfo method = null )
+    public FunctionAsync<TStart, TNext> Bind<TNext>( FunctionAsync<TOutput, TNext> next, string name )
     {
-        var defaultName = (method ?? next.Method).Name;
-
         return async ( context, argument ) =>
         {
             var (nextArgument, canceled) = await ProcessPipelineAsync( context, argument ).ConfigureAwait( false );
@@ -22,7 +19,7 @@ internal class PipeStatementBinder<TStart, TOutput> : StatementBinder<TStart, TO
             if ( canceled )
                 return default;
 
-            return await ProcessStatementAsync( next, context, nextArgument, defaultName ).ConfigureAwait( false );
+            return await ProcessStatementAsync( next, context, nextArgument, name ).ConfigureAwait( false );
         };
     }
 }

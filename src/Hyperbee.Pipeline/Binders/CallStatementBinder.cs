@@ -1,5 +1,4 @@
-﻿using System.Reflection;
-using Hyperbee.Pipeline.Binders.Abstractions;
+﻿using Hyperbee.Pipeline.Binders.Abstractions;
 using Hyperbee.Pipeline.Context;
 
 namespace Hyperbee.Pipeline.Binders;
@@ -11,10 +10,8 @@ internal class CallStatementBinder<TStart, TOutput> : StatementBinder<TStart, TO
     {
     }
 
-    public FunctionAsync<TStart, TOutput> Bind( ProcedureAsync<TOutput> next, MethodInfo method = null )
+    public FunctionAsync<TStart, TOutput> Bind( ProcedureAsync<TOutput> next, string name )
     {
-        var defaultName = (method ?? next.Method).Name;
-
         return async ( context, argument ) =>
         {
             var (nextArgument, canceled) = await ProcessPipelineAsync( context, argument ).ConfigureAwait( false );
@@ -27,7 +24,7 @@ internal class CallStatementBinder<TStart, TOutput> : StatementBinder<TStart, TO
                 {
                     await next( ctx, arg ).ConfigureAwait( false );
                     return arg;
-                }, context, nextArgument, defaultName ).ConfigureAwait( false );
+                }, context, nextArgument, name ).ConfigureAwait( false );
         };
     }
 }

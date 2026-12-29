@@ -1,5 +1,6 @@
 ﻿using Hyperbee.Pipeline.Binders;
 using Hyperbee.Pipeline.Extensions.Implementation;
+using Hyperbee.Pipeline.Internal;
 
 namespace Hyperbee.Pipeline;
 
@@ -44,12 +45,14 @@ internal static class ReduceBlockBuilder<TStart, TOutput, TElement, TNext>
         var (parentFunction, parentMiddleware) = parent.GetPipelineFunction();
 
         var block = PipelineFactory.Start<TElement>( inheritMiddleware ? parentMiddleware : null );
-        var function = ((PipelineBuilder<TElement, TNext>) builder( block )).Function;
+        var inner = (PipelineBuilder<TElement, TNext>) builder( block );
+        var function = inner.Function;
 
         return new PipelineBuilder<TStart, TNext>
         {
             Function = new ReduceBlockBinder<TStart, TOutput, TElement, TNext>( reducer, parentFunction ).Bind( function ),
-            Middleware = parentMiddleware
+            Middleware = parentMiddleware,
+            LastStep = new StepNode( StepNode.Of( parent ), StepKind.Reduce, StepName.From( typeof( TElement ) ), inner: StepNode.Of( inner ) )
         };
     }
 }

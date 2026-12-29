@@ -1,7 +1,9 @@
-﻿using System.Xml.Linq;
+﻿using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using Hyperbee.Pipeline.Binders;
 using Hyperbee.Pipeline.Context;
 using Hyperbee.Pipeline.Extensions.Implementation;
+using Hyperbee.Pipeline.Internal;
 
 namespace Hyperbee.Pipeline;
 
@@ -9,34 +11,92 @@ public static class CallStatementBuilder
 {
     public static IPipelineBuilder<TStart, TOutput> Call<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> parent,
-        Procedure<TOutput> next, string name
+        Procedure<TOutput> next,
+        string name,
+        [CallerFilePath] string file = null,
+        [CallerLineNumber] int line = 0
     )
     {
-        return CallStatementBuilder<TStart, TOutput>.Call( parent, next, config => config.Name = name );
+        return CallStatementBuilder<TStart, TOutput>.Call( parent, next, null, name, null, file, line );
     }
 
     public static IPipelineBuilder<TStart, TOutput> Call<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> parent,
         Procedure<TOutput> next,
-        Action<IPipelineContext> config = null
+        Action<IPipelineContext> config = null,
+        [CallerArgumentExpression( nameof( next ) )] string expression = null,
+        [CallerFilePath] string file = null,
+        [CallerLineNumber] int line = 0
+    )
+    {
+        return CallStatementBuilder<TStart, TOutput>.Call( parent, next, config, null, expression, file, line );
+    }
+
+    public static IPipelineBuilder<TStart, TOutput> CallAsync<TStart, TOutput>(
+        this IPipelineBuilder<TStart, TOutput> parent,
+        ProcedureAsync<TOutput> next,
+        string name,
+        [CallerFilePath] string file = null,
+        [CallerLineNumber] int line = 0
+    )
+    {
+        return CallStatementBuilder<TStart, TOutput>.CallAsync( parent, next, null, name, null, file, line );
+    }
+
+    public static IPipelineBuilder<TStart, TOutput> CallAsync<TStart, TOutput>(
+        this IPipelineBuilder<TStart, TOutput> parent,
+        ProcedureAsync<TOutput> next,
+        Action<IPipelineContext> config = null,
+        [CallerArgumentExpression( nameof( next ) )] string expression = null,
+        [CallerFilePath] string file = null,
+        [CallerLineNumber] int line = 0
+    )
+    {
+        return CallStatementBuilder<TStart, TOutput>.CallAsync( parent, next, config, null, expression, file, line );
+    }
+
+    // The signatures without caller information, for assemblies that were compiled against them. A compiler that does not
+    // know OverloadResolutionPriority, before C# 13, also picks them when a name or a configure action is given.
+
+    [EditorBrowsable( EditorBrowsableState.Never )]
+    [OverloadResolutionPriority( -1 )]
+    public static IPipelineBuilder<TStart, TOutput> Call<TStart, TOutput>(
+        this IPipelineBuilder<TStart, TOutput> parent,
+        Procedure<TOutput> next,
+        string name
+    )
+    {
+        return CallStatementBuilder<TStart, TOutput>.Call( parent, next, null, name );
+    }
+
+    [EditorBrowsable( EditorBrowsableState.Never )]
+    [OverloadResolutionPriority( -1 )]
+    public static IPipelineBuilder<TStart, TOutput> Call<TStart, TOutput>(
+        this IPipelineBuilder<TStart, TOutput> parent,
+        Procedure<TOutput> next,
+        Action<IPipelineContext> config
     )
     {
         return CallStatementBuilder<TStart, TOutput>.Call( parent, next, config );
     }
 
+    [EditorBrowsable( EditorBrowsableState.Never )]
+    [OverloadResolutionPriority( -1 )]
     public static IPipelineBuilder<TStart, TOutput> CallAsync<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> parent,
         ProcedureAsync<TOutput> next,
         string name
     )
     {
-        return CallStatementBuilder<TStart, TOutput>.CallAsync( parent, next, config => config.Name = name );
+        return CallStatementBuilder<TStart, TOutput>.CallAsync( parent, next, null, name );
     }
 
+    [EditorBrowsable( EditorBrowsableState.Never )]
+    [OverloadResolutionPriority( -1 )]
     public static IPipelineBuilder<TStart, TOutput> CallAsync<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> parent,
         ProcedureAsync<TOutput> next,
-        Action<IPipelineContext> config = null
+        Action<IPipelineContext> config
     )
     {
         return CallStatementBuilder<TStart, TOutput>.CallAsync( parent, next, config );
@@ -48,17 +108,24 @@ internal static class CallStatementBuilder<TStart, TOutput>
     public static IPipelineBuilder<TStart, TOutput> Call(
         IPipelineBuilder<TStart, TOutput> parent,
         Procedure<TOutput> next,
-        Action<IPipelineContext> config = null
+        Action<IPipelineContext> config = null,
+        string name = null,
+        string expression = null,
+        string file = null,
+        int line = 0
     )
     {
         ArgumentNullException.ThrowIfNull( next );
+
+        name ??= StepName.From( next, expression );
 
         var (parentFunction, parentMiddleware) = parent.GetPipelineFunction();
 
         return new PipelineBuilder<TStart, TOutput>
         {
-            Function = new CallStatementBinder<TStart, TOutput>( parentFunction, parentMiddleware, config ).Bind( AsyncNext, next.Method ),
-            Middleware = parentMiddleware
+            Function = new CallStatementBinder<TStart, TOutput>( parentFunction, parentMiddleware, config ).Bind( AsyncNext, name ),
+            Middleware = parentMiddleware,
+            LastStep = new StepNode( StepNode.Of( parent ), StepKind.Call, name, file, line, StepNode.Of( next ) )
         };
 
         // task wrapper
@@ -73,17 +140,25 @@ internal static class CallStatementBuilder<TStart, TOutput>
     public static IPipelineBuilder<TStart, TOutput> CallAsync(
         IPipelineBuilder<TStart, TOutput> parent,
         ProcedureAsync<TOutput> next,
-        Action<IPipelineContext> config = null
+        Action<IPipelineContext> config = null,
+        string name = null,
+        string expression = null,
+        string file = null,
+        int line = 0,
+        StepNode inner = null
     )
     {
         ArgumentNullException.ThrowIfNull( next );
+
+        name ??= StepName.From( next, expression );
 
         var (parentFunction, parentMiddleware) = parent.GetPipelineFunction();
 
         return new PipelineBuilder<TStart, TOutput>
         {
-            Function = new CallStatementBinder<TStart, TOutput>( parentFunction, parentMiddleware, config ).Bind( next ),
-            Middleware = parentMiddleware
+            Function = new CallStatementBinder<TStart, TOutput>( parentFunction, parentMiddleware, config ).Bind( next, name ),
+            Middleware = parentMiddleware,
+            LastStep = new StepNode( StepNode.Of( parent ), StepKind.Call, name, file, line, inner ?? StepNode.Of( next ) )
         };
     }
 }

@@ -78,10 +78,61 @@ compose. The steps run after that.
 
 A failure does not reach your code as an exception, unless you ask for it. Two ways to see where it happened:
 
-- Read `context.Exception` after the run. The first lines of its stack trace are your step.
-- Have the debugger break when the exception is thrown. In Visual Studio, use the Exception Settings window.
+- Read `context.FailedStep` and `context.Exception` after the run. In a debugger, hovering over the context shows both.
+- Have the debugger break when the exception is thrown. In Visual Studio, use the Exception Settings window. In VS Code, use
+  the exception options in the Breakpoints view.
 
 See [Error Handling](../syntax/error-handling.html).
+
+## See the Steps of a Pipeline
+
+`Describe` returns the steps of a built pipeline as text, with the file and line where each one was added. For a composed command, it
+shows the class that dependency injection supplied, and the steps inside it:
+
+```csharp
+public interface IPriceCommand : ICommandFunction<string, decimal>;
+
+public class PriceCommand( IPipelineContextFactory factory, ILogger<PriceCommand> logger )
+    : CommandFunction<string, decimal>( factory, logger ), IPriceCommand
+{
+    protected override FunctionAsync<string, decimal> CreatePipeline() => PipelineFactory
+        .Start<string>()
+        .Pipe( ( ctx, sku ) => sku.Length * 10m, "look-up" )
+        .Pipe( ( ctx, price ) => price * 1.2m, "add-tax" )
+        .Build();
+}
+
+public class QuoteService( IPriceCommand price, ILogger<QuoteService> logger )
+{
+    public FunctionAsync<string, string> CreatePipeline()
+    {
+        var pipeline = PipelineFactory
+            .Start<string>()
+            .Pipe( ( ctx, sku ) => sku.Trim(), "trim" )
+            .PipeAsync( price )
+            .Pipe( ( ctx, total ) => $"Total: {total}", "format" )
+            .Build();
+
+        logger.LogDebug( "Quote pipeline:\n{Steps}", pipeline.Describe() );
+
+        return pipeline;
+    }
+}
+```
+
+```text title="Log"
+Quote pipeline:
+Pipe trim (QuoteService.cs:22)
+Pipe PriceCommand
+  Pipe look-up (QuoteService.cs:10)
+  Pipe add-tax (QuoteService.cs:11)
+Pipe format (QuoteService.cs:24)
+```
+
+`GetSteps` returns the same steps as objects. The tree is created when you ask for it, so a pipeline that you do not describe does not pay
+for it.
+
+In a debugger, expand a pipeline and look at `Steps`. In a command, look at `PipelineSteps`, which is empty until the first run.
 
 ## Skip the Library, or Step into It
 
@@ -90,3 +141,10 @@ build them in the `Release` configuration, or the debugger treats them as your c
 
 To step into the library, turn Just My Code off, and turn on Source Link and the NuGet.org symbol server in the debugger's settings. The
 debugger then downloads the matching source. Versions before 3.5.0 have no symbols.
+
+In VS Code, set these in your configuration in `launch.json`. Source Link is already on:
+
+```json
+"justMyCode": false,
+"symbolOptions": { "searchNuGetOrgSymbolServer": true }
+```

@@ -27,6 +27,7 @@ var result = await pipeline( context, "abc" );
 Console.WriteLine( result is null );                // True
 Console.WriteLine( context.IsError );               // True
 Console.WriteLine( context.Exception.GetType() );   // System.FormatException
+Console.WriteLine( context.FailedStep );            // ( ctx, text ) => int.Parse( text )
 ```
 
 Call `context.ThrowIfError()` to throw it. If there is no exception, check `context.IsCanceled` and `context.IsValid()`. See

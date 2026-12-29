@@ -56,7 +56,7 @@ public static class PipelineAuthExtensions
                 if ( !validateClaims( context, argument, claimsPrincipal ) )
                     context.DenyAccess( claimsPrincipal );
 
-            } );
+            }, nameof( WithAuth ) );
     }
 
     /// <summary>

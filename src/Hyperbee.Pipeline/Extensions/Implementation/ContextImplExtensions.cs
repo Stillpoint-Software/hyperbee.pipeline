@@ -1,4 +1,5 @@
 ﻿using Hyperbee.Pipeline.Context;
+using Hyperbee.Pipeline.Internal;
 
 namespace Hyperbee.Pipeline.Extensions.Implementation;
 
@@ -17,8 +18,7 @@ public static class ContextImplExtensions
 
     public static IDisposable CreateFrame( this IPipelineContextControl control, IPipelineContext context, Action<IPipelineContext> configure, string defaultName = null )
     {
-        var name = context.Name;
-        var id = context.Id;
+        var frame = new StepFrame( control, context );
 
         try
         {
@@ -27,29 +27,13 @@ public static class ContextImplExtensions
 
             configure?.Invoke( context ); // invoke user configure
 
-            return new Disposable( () =>
-            {
-                control.Id = id;
-                control.Name = name;
-            } );
+            frame.Enter( context.Name );
+            return frame;
         }
         catch
         {
-            control.Id = id;
-            control.Name = name;
+            frame.Dispose();
             throw;
-        }
-    }
-
-    private sealed class Disposable( Action dispose ) : IDisposable
-    {
-        private int _disposed;
-        private Action Disposer { get; } = dispose;
-
-        public void Dispose()
-        {
-            if ( Interlocked.CompareExchange( ref _disposed, 1, 0 ) == 0 )
-                Disposer.Invoke();
         }
     }
 }

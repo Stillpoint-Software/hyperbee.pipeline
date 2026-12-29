@@ -97,14 +97,13 @@
   </PropertyGroup>
 
   <!--
-    PolySharp generates the two compiler-required types netstandard2.1 lacks,
-    IsExternalInit and CallerArgumentExpressionAttribute, as internal types in each
-    assembly that references it. On net10.0 and net11.0, where the framework has
+    PolySharp generates the compiler-required types that netstandard2.1 lacks, listed below,
+    as internal types in each assembly that references it. On net10.0 and net11.0, where the framework has
     them, it emits [TypeForwardedTo] instead. That forwarder is what keeps init
     accessors binding when code compiled against the netstandard2.1 asset runs on a
     net10.0+ asset; without it the call throws MissingMethodException.
   -->
   <PropertyGroup>
-    <PolySharpIncludeGeneratedTypes>System.Runtime.CompilerServices.IsExternalInit;System.Runtime.CompilerServices.CallerArgumentExpressionAttribute</PolySharpIncludeGeneratedTypes>
+    <PolySharpIncludeGeneratedTypes>System.Runtime.CompilerServices.IsExternalInit;System.Runtime.CompilerServices.CallerArgumentExpressionAttribute;System.Runtime.CompilerServices.OverloadResolutionPriorityAttribute</PolySharpIncludeGeneratedTypes>
   </PropertyGroup>
 </Project>

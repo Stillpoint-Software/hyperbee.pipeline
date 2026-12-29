@@ -213,7 +213,7 @@ public static class PipelineValidationExtensions
                         .ConfigureAwait( false );
 
                 return argument!;
-            }
+            }, nameof( ValidateAsync )
         );
     }
 
@@ -608,7 +608,7 @@ public static class PipelineValidationExtensions
                     }
 
                     return a;
-                }
+                }, nameof( ValidateAndCancelOnFailureAsync )
             );
     }
 
@@ -637,7 +637,7 @@ public static class PipelineValidationExtensions
             {
                 c.SetValidationResult( [validationFailure], ValidationAction.CancelAfter );
                 return a;
-            }
+            }, nameof( CancelWithValidationResult )
         );
     }
 }
