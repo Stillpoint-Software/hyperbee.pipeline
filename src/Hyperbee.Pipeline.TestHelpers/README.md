@@ -12,7 +12,7 @@ The `Hyperbee.Pipeline.TestHelpers` library provides test fixtures and helpers f
 var factory = PipelineContextFactoryFixture.Default();
 
 // Context with validators
-var factory = new PipelineContextFactoryFixture()
+var factoryWithValidators = new PipelineContextFactoryFixture()
     .WithValidator<OrderInput, OrderInputValidator>()
     .Create();
 ```
@@ -47,12 +47,14 @@ var procedure = Substitute.For<ICommandProcedure<OrderInput>>();
 // Successful (no-output) result
 procedure.MockSuccessfulResult();
 
+var result = await procedure.ExecuteAsync( new OrderInput { Name = "Widget" } );
+Assert.False( result.Context.IsError );
+
 // Or an error result whose ThrowIfError() throws
 procedure.MockExceptionCommandResult( new InvalidOperationException( "failed" ) );
 
-var result = await procedure.ExecuteAsync( new OrderInput { Name = "Widget" } );
-
-Assert.False( result.Context.IsError );
+var failed = await procedure.ExecuteAsync( new OrderInput { Name = "Widget" } );
+Assert.True( failed.Context.IsError );
 ```
 
 ### Register a Middleware Provider
@@ -65,12 +67,12 @@ PipelineContextFactoryFixture.DefaultMiddlewareProvider = new LoggingMiddlewareP
 var factory = PipelineContextFactoryFixture.Default();
 
 // Or register per-fixture (overrides the default)
-var factory = new PipelineContextFactoryFixture()
+var factoryWithProvider = new PipelineContextFactoryFixture()
     .WithMiddlewareProvider<LoggingMiddlewareProvider>()
     .Create();
 
 // Or with an instance
-var factory = new PipelineContextFactoryFixture()
+var factoryWithInstance = new PipelineContextFactoryFixture()
     .WithMiddlewareProvider( new LoggingMiddlewareProvider( logger ) )
     .Create();
 ```

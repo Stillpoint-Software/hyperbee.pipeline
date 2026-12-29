@@ -1,6 +1,7 @@
 ---
 layout: default
 title: Syntax
+description: "Reference for the pipeline builder: Pipe, Call, PipeIf, CallIf, ForEach, Reduce, WaitAll, Cancel, and CancelWith."
 nav_order: 2
 ---
 
@@ -8,7 +9,7 @@ nav_order: 2
 
 ## How Types Flow
 
-Every pipeline starts with `PipelineFactory.Start<TStart>()`. The `TStart` type is invariant -- it never changes throughout composition. Each step receives the previous step's output (`TOutput`) and produces a new output (`TNext`). See [Conventions](conventions.md) for the full type parameter naming guide.
+Every pipeline starts with `PipelineFactory.Start<TStart>()`. The `TStart` type is invariant -- it never changes throughout composition. Each step receives the previous step's output (`TOutput`) and produces a new output (`TNext`). See [Conventions](conventions.html) for the full type parameter naming guide.
 
 ```csharp
 PipelineFactory.Start<string>()          // TStart=string, TOutput=string
@@ -32,11 +33,11 @@ PipelineFactory.Start<string>()          // TStart=string, TOutput=string
 | Method     | Description | Type Effect |
 | ---------- | ----------- | ----------- |
 | Pipe       | Pipes a child pipeline with optional middlewares. | `TOutput` -> `TNext` |
-| PipeAsync  | Pipes a child pipeline or [command](command-pattern.md). | `TOutput` -> `TNext` |
-| PipeIf     | Conditionally pipes a child pipeline or [command](command-pattern.md). | `TOutput` -> `TNext` |
+| PipeAsync  | Pipes a child pipeline or [command](command-pattern.html). | `TOutput` -> `TNext` |
+| PipeIf     | Conditionally pipes a child pipeline or [command](command-pattern.html). | `TOutput` -> `TNext` |
 | Call       | Calls a child pipeline with optional middlewares. | Preserves `TOutput` |
-| CallAsync  | Calls a child pipeline or [command](command-pattern.md) procedure. | Preserves `TOutput` |
-| CallIf     | Conditionally calls a child pipeline or [command](command-pattern.md) procedure. | Preserves `TOutput` |
+| CallAsync  | Calls a child pipeline or [command](command-pattern.html) procedure. | Preserves `TOutput` |
+| CallIf     | Conditionally calls a child pipeline or [command](command-pattern.html) procedure. | Preserves `TOutput` |
 | ForEach    | Enumerates a collection pipeline input. | Preserves `TOutput` |
 | Reduce     | Transforms an enumerable pipeline input. | `IEnumerable<TElement>` -> `TNext` |
 | WaitAll    | Waits for concurrent pipelines to complete. | `TOutput` -> `TNext` (via reducer) |
@@ -81,11 +82,8 @@ Assert.AreEqual( "123", callResult );
 
 ### If Conditions
 
-`PipeIf` and `PipeIfAsync` allow you to conditionally add a step to the pipeline. You can specify a condition function that determines whether 
-the step should be added, a builder function that creates the step, and an optional flag indicating whether middleware should be inherited.### CallIf
-
-`CallIf` and `CallIfAsync` allow you to conditionally call a child pipeline with optional middlewares. You can specify a condition function that determines whether 
-the child pipeline should be called, a builder function that creates the child pipeline, and an optional flag indicating whether middleware should be inherited.### ForEach
+`PipeIf` allows you to conditionally add a step to the pipeline. You can specify a condition function that determines whether 
+the step should be added, a builder function that creates the step, and an optional flag indicating whether middleware should be inherited.
 
 ```csharp
 // Takes a string and returns a number
@@ -105,9 +103,14 @@ var answer2 = await question(new PipelineContext(), "Smith");
 Assert.AreEqual(0, answer2);
 ```
 
+### CallIf
+
+`CallIf` allows you to conditionally call a child pipeline with optional middlewares. You can specify a condition function that determines whether 
+the child pipeline should be called, a builder function that creates the child pipeline, and an optional flag indicating whether middleware should be inherited.
+
 ### ForEach
 
-`ForEach` and `ForEachAsync` allow you to enumerate a collection pipeline input and apply a pipeline to each element. The `ForEach` preserves the pipeline's `TOutput` -- the inner pipeline processes each `TElement` for its side effects.
+`ForEach` allows you to enumerate a collection pipeline input and apply a pipeline to each element. The `ForEach` preserves the pipeline's `TOutput` -- the inner pipeline processes each `TElement` for its side effects.
 
 ```csharp
 var count = 0;
@@ -128,7 +131,7 @@ Assert.AreEqual( count, 25 );
 
 ### Reduce
 
-`Reduce` and `ReduceAsync` allow you to transform an enumerable pipeline input to a single value. You can specify a reducer function
+`Reduce` allows you to transform an enumerable pipeline input to a single value. You can specify a reducer function
 that defines how the elements should be combined, and a builder function that creates the pipeline for processing the elements. The `.Type<TElement, TNext>()` call specifies the element type and the reduced output type.
 
 ```csharp

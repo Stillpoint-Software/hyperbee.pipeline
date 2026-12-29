@@ -1,6 +1,7 @@
 ---
 layout: default
 title: Conventions
+description: "How types flow through a pipeline, what TStart, TOutput, and TNext mean, and how builders, binders, and middleware are organized."
 nav_order: 3
 ---
 
@@ -150,7 +151,7 @@ This distinction allows hook middleware to remain type-safe, while enabling wrap
 - When creating custom builders or binders, follow the established naming and type parameter conventions.
 - Register new pipeline steps using extension methods for discoverability.
 - Provide XML documentation and usage examples for all public APIs.
-- Most customizations can be achieved with extension methods. Only create a new binder for fundamentally new control flow or block structures. See [Extending Pipelines](extending.md).
+- Most customizations can be achieved with extension methods. Binders are internal, so create one only when contributing a new control flow or block structure to the library. See [Extending Pipelines](extending.html).
 
 ## Documentation and Examples
 
@@ -159,4 +160,4 @@ This distinction allows hook middleware to remain type-safe, while enabling wrap
 
 ---
 
-For more information, see the [middleware documentation](middleware.md) and the [API reference](index.md).
+For more information, see the [middleware documentation](middleware.html) and the [API reference](index.html).

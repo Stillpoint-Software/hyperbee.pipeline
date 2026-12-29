@@ -8,8 +8,8 @@
     <Copyright>Stillpoint Software, Inc.</Copyright>
     <Title>Hyperbee Pipeline Validation</Title>
     <PackageId>Hyperbee.Pipeline.Validation</PackageId>
-    <Description>Base validation implementations and extensions for Hyperbee.Pipeline async pipelines</Description>
-    <PackageTags>pipeline;validation</PackageTags>
+    <Description>Validation steps for Hyperbee.Pipeline that work with any validator. Includes ValidateAsync, IfValidAsync, typed failures for 401, 403, and 404, and exception handling. Use the FluentValidation package for FluentValidation support.</Description>
+    <PackageTags>pipeline;validation;validator;middleware;error-handling</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

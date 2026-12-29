@@ -4,11 +4,11 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Authors>Stillpoint Software, Inc.</Authors>
     <Copyright>Stillpoint Software, Inc.</Copyright>
-    <PackageTags>pipeline;fluent-pipeline;middleware;hooks;dependency-injection</PackageTags>
+    <PackageTags>pipeline;async;fluent;middleware;hooks;workflow;command-pattern;functional;dependency-injection</PackageTags>
     <PackageProjectUrl>https://stillpoint-software.github.io/hyperbee.pipeline/</PackageProjectUrl>
     <PackageId>Hyperbee.Pipeline</PackageId>
     <Title>Hyperbee Pipeline</Title>
-    <Description>A pipeline library for constructing asynchronous functional fluent pipelines in .NET</Description>
+    <Description>Composable async pipelines for .NET with a fluent API. Chain typed steps, add middleware with hooks and wraps, and use conditional flow, loops, parallel steps, cancellation, and injectable commands.</Description>
   </PropertyGroup>
   <ItemGroup>
     <None Update="$(MSBuildProjectName).csproj.DotSettings" Visible="false" />

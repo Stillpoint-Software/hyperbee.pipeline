@@ -53,7 +53,7 @@ services.AddSingleton<IValidator<EmailAddress>, EmailValidator>();
 services.AddSingleton<IValidatorProvider, CustomValidatorProvider>();
 
 // Use in pipeline
-var pipeline = PipelineBuilder
+var pipeline = PipelineFactory
     .Start<EmailAddress>()
     .ValidateAsync()
     .Pipe((context, email) => SendEmail(email))
@@ -63,17 +63,18 @@ var pipeline = PipelineBuilder
 ### Validation in Pipeline
 
 ```csharp
-var pipeline = PipelineBuilder
-    .Create<CreateUserInput, User>()
+var pipeline = PipelineFactory
+    .Start<CreateUserInput>()
     .ValidateAsync()
-    .Pipe((context, input) => CreateUser(input));
+    .Pipe((context, input) => CreateUser(input))
+    .Build();
 ```
 
 ### Conditional Execution on Validation
 
 ```csharp
-var pipeline = PipelineBuilder
-    .Create<Order, Order>()
+var pipeline = PipelineFactory
+    .Start<Order>()
     .ValidateAsync()
     .IfValidAsync(builder => builder
         .PipeAsync(async (ctx, order) => await SaveOrderAsync(order))

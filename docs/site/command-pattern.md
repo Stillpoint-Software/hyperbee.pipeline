@@ -1,6 +1,7 @@
 ---
 layout: default
 title: Commands
+description: "Write injectable commands around pipelines, compose them, and handle errors through CommandResult and the pipeline context."
 nav_order: 6
 ---
 
@@ -47,9 +48,9 @@ public class MyCommand : CommandFunction<Guid, String>, IMyCommand
 }
 
 // usage
-void usage( IMyCommand command )
+async Task Usage( IMyCommand command )
 {
-    var result = await command.ExecuteAsync( Guid.NewGuid() ); // takes a Guid, returns a string
+    var (context, result) = await command.ExecuteAsync( Guid.NewGuid() ); // result is a string
 }
 ```
 
@@ -85,9 +86,9 @@ public class MyCommand : CommandFunction<String>, IMyCommand
 }
 
 // usage
-void usage( IMyCommand command )
+async Task Usage( IMyCommand command )
 {
-    var result = await command.ExecuteAsync(); // returns "Hello"
+    var (context, result) = await command.ExecuteAsync(); // result is "Hello"
 }
 ```
 
@@ -112,20 +113,20 @@ public class MyCommand : CommandProcedure<String>, IMyCommand
         return PipelineFactory
             .Start<String>()
             .WithLogging()
-            .Pipe( ExecSomeAction )
+            .Call( ExecSomeAction )
             .BuildAsProcedure();
     }
 
-    private String ExecSomeAction( IPipelineContext context, String who )
+    private void ExecSomeAction( IPipelineContext context, String who )
     {
-        return $"Hello {who}";
+        Console.WriteLine( $"Hello {who}" );
     }
 }
 
 // usage
-void usage( IMyCommand command )
+async Task Usage( IMyCommand command )
 {
-    var result = await command.ExecuteAsync( "me" ); // returns "Hello me"
+    var result = await command.ExecuteAsync( "me" ); // no output; check result.Context for errors
 }
 ```
 
@@ -170,10 +171,10 @@ public class DeleteSubscriptionCommand : CommandFunction<string, DeleteOutput>, 
 
 The `Create` method applies the provider's hooks after `Start` and wraps before `Build`, so every
 command that uses the provider gets consistent middleware without any extra boilerplate. See
-[Middleware](middleware.md) for more details on `IPipelineMiddlewareProvider`.
+[Middleware](middleware.html) for more details on `IPipelineMiddlewareProvider`.
 
 To give different commands different middleware, inject a pipeline factory composed from profiles instead. See
-[Pipeline Profiles](pipeline-profiles.md) for a command written with and without them.
+[Pipeline Profiles](pipeline-profiles.html) for a command written with and without them.
 
 ## Composing Commands into Pipelines
 
@@ -189,6 +190,7 @@ Use `PipeAsync` to transform the pipeline value through a command's pipeline.
 
 ```csharp
 public interface IFormatCommand : ICommandFunction<string, string> { }
+public interface IParentCommand : ICommandFunction<string, string> { }
 
 public class FormatCommand : CommandFunction<string, string>, IFormatCommand
 {
@@ -275,7 +277,7 @@ This halt-on-error behavior is the default. To restore the prior behavior, where
 steps continue running after an error is recorded, configure it once at DI wire-up:
 
 ```csharp
-services.AddPipeline( options => options.HaltOnError = false );
+services.AddPipeline( configure: options => options.HaltOnError = false );
 ```
 
 The option composes with the other `AddPipeline` overloads:

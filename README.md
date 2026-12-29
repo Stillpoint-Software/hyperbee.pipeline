@@ -1,26 +1,66 @@
-﻿# Hyperbee Pipeline
+# Hyperbee.Pipeline
 
-`Hyperbee.Pipeline` allows you to construct asynchronous fluent pipelines in .NET. A pipeline, in this context, refers to a 
-sequence of data processing elements arranged in series, where the output of one element serves as the input for the subsequent 
-element.
+`Hyperbee.Pipeline` builds composable async pipelines in .NET. You chain typed steps with a fluent API, add middleware such as logging,
+retries, or transactions, and run the result as one async function.
 
+```
+dotnet add package Hyperbee.Pipeline
+```
+
+```csharp
+using Hyperbee.Pipeline;
+using Hyperbee.Pipeline.Context;
+
+var greet = PipelineFactory
+    .Start<string>()
+    .Pipe( ( ctx, name ) => name.Trim() )
+    .PipeIf( ( ctx, name ) => name.Length == 0, builder => builder
+        .Pipe( ( ctx, name ) => "stranger" )
+    )
+    .Pipe( ( ctx, name ) => $"Hello {name}!" )
+    .Build();
+
+Console.WriteLine( await greet( new PipelineContext(), " Ada " ) ); // Hello Ada!
+Console.WriteLine( await greet( new PipelineContext(), " " ) );     // Hello stranger!
+```
+
+Targets `net11.0`, `net10.0`, and `netstandard2.1`. MIT licensed. [Read the documentation](https://stillpoint-software.github.io/hyperbee.pipeline/).
+
+## When to use it
+
+**Use Hyperbee.Pipeline when:**
+
+- An operation has several async steps, and you want to test and reuse them separately.
+- Many operations need the same logging, transactions, validation, or claims checks.
+- You want failures and cancellation recorded on a context, and mapped to HTTP responses in one place.
+
+**Use something else when:**
+
+- **You mainly need to send requests or notifications to handlers.** [MediatR](https://github.com/LuckyPennySoftware/MediatR) is built for that.
+- **You process a stream of items with buffering and parallel workers.** Use [TPL Dataflow](https://learn.microsoft.com/dotnet/standard/parallel-programming/dataflow-task-parallel-library).
+- **You only need retries, timeouts, or circuit breakers.** Use [Polly](https://github.com/App-vNext/Polly).
+- **The operation is one or two calls.** A plain async method is simpler.
+
+## What is included
+
+A pipeline is a sequence of steps where the output of one step is the input of the next.
 Hyperbee pipelines are composable, reusable, and easy to test. They are designed to be used in a variety of scenarios, such 
 as data processing, message handling, and workflow automation.
 
 Some key features are:
 
-* Middleware
-* Hooks and Wraps
-* Middleware providers for cross-cutting concerns
-* Conditional flows
-* Loops
-* Parallel processing
-* Dependency injection
-* Early returns and cancellation
-* Child pipelines
-* Declarative and imperative validation, with a FluentValidation adapter
-* Command pattern with assembly scanning and DI registration
-* ASP.NET Core integration with RFC 7807 result mapping (`ToResult()`)
+- Middleware
+- Hooks and Wraps
+- Middleware providers for cross-cutting concerns
+- Conditional flows
+- Loops
+- Parallel processing
+- Dependency injection
+- Early returns and cancellation
+- Child pipelines
+- Declarative and imperative validation, with a FluentValidation adapter
+- Command pattern with assembly scanning and DI registration
+- ASP.NET Core integration with RFC 7807 result mapping (`ToResult()`)
 
 ## Why Use Pipelines
 
@@ -32,18 +72,6 @@ compliance, auditing, strong identity and role management, or high-security stan
 are essential. Hyperbee.Pipeline ensures that the advantages of pipelines and middleware are not abandoned at the controller
 implementation, addressing a common gap in many frameworks. By using a functional approach, Hyperbee.Pipeline ensures that your
 pipelines are not only robust and maintainable but also highly adaptable to changing requirements.
-
-
-## Getting Started
-
-To get started with Hyperbee.Pipeline, refer to the [documentation site](https://stillpoint-software.github.io/hyperbee.pipeline) for 
-detailed instructions and examples. 
-
-Install via NuGet:
-
-```bash
-dotnet add package Hyperbee.Pipeline
-```
 
 ## Building and Executing Pipelines
 
@@ -65,7 +93,7 @@ an optional input value as parameters, and returns a result.
 
 Sometimes Pipelines and Pipeline middleware need access to specific container services. This can be
 accomplished by registering services with the `PipelineContextFactory`. This can be done through
-DI configuration, or manually through the `PipelineContextFactoryProvider` if you are not using DI.
+DI configuration, or manually through `PipelineContextFactory.CreateFactory` if you are not using DI.
 
 Pipelines manage dependencies with a specialized container. This allows the implementor to control
 the services that are exposed through the pipeline. If you want to expose all application
@@ -82,7 +110,7 @@ Register Pipelines with DI and provide Pipeline dependencies using a specialized
 ```csharp
 services.AddPipeline( (factoryServices, rootProvider) =>
 {
-    factoryServices.AddTransient<IThing>()
+    factoryServices.AddTransient<IThing, Thing>();
     factoryServices.ProxyService<IPrincipalProvider>( rootProvider ); // pull from root container
 } );
 ```
@@ -237,7 +265,7 @@ Building this repository requires the .NET 11 SDK; the older targeting packs com
 
 Hyperbee.Pipeline is built upon the great work of several open-source projects. Special thanks to:
 
-- [Just The Docs](https://github.com/just-the-docs/just-the-docs) for the documentation theme.
+- [Starlight](https://starlight.astro.build/) for the documentation theme.
 
 ## Contributing
 

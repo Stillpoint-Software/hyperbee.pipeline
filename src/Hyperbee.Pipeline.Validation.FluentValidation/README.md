@@ -41,6 +41,7 @@ public class CreateOrderValidator : AbstractValidator<CreateOrderInput>
 ### 2. Register FluentValidation
 
 ```csharp
+using FluentValidation;
 using Hyperbee.Pipeline.Validation;
 using Hyperbee.Pipeline.Validation.FluentValidation;
 
@@ -67,8 +68,8 @@ services.AddPipelineValidation(config => config.UseFluentValidation());
 ### 3. Use in Pipelines
 
 ```csharp
-var pipeline = PipelineBuilder
-    .Create<CreateOrderInput, Order>()
+var pipeline = PipelineFactory
+    .Start<CreateOrderInput>()
     .ValidateAsync()  // Validates using CreateOrderValidator
     .Pipe((context, input) => CreateOrder(input))
     .Build();
@@ -101,6 +102,8 @@ var command = PipelineFactory
 ### RuleSet Validation
 
 ```csharp
+using FluentValidation;
+
 public class ProductCatalogValidator : AbstractValidator<ProductCatalog>
 {
     public ProductCatalogValidator()
@@ -125,16 +128,18 @@ public class ProductCatalogValidator : AbstractValidator<ProductCatalog>
 }
 
 // Static RuleSet
-var createPipeline = PipelineBuilder
+var createPipeline = PipelineFactory
     .Start<ProductCatalog>()
     .ValidateAsync("Create")  // Uses Create RuleSet + default rules
-    .Pipe((ctx, catalog) => CreateItem(catalog));
+    .Pipe((ctx, catalog) => CreateItem(catalog))
+    .Build();
 
 // Dynamic RuleSet
-var pipeline = PipelineBuilder
+var pipeline = PipelineFactory
     .Start<ProductCatalog>()
     .ValidateAsync((ctx, catalog) => catalog.IsNew ? "Create" : "Update")
-    .Pipe((ctx, catalog) => SaveItem(catalog));
+    .Pipe((ctx, catalog) => SaveItem(catalog))
+    .Build();
 ```
 
 ### Checking Validation Results
@@ -202,22 +207,14 @@ You can use FluentValidation alongside custom validators:
 
 ```csharp
 // Some models use FluentValidation
-public class OrderValidator : AbstractValidator<Order> { }
+public class OrderValidator : AbstractValidator<Order> { /* rules */ }
 
-// Some models use custom validators
-public class PaymentValidator : IValidator<Payment>
-{
-    public Task<IValidationResult> ValidateAsync(Payment instance, CancellationToken ct = default)
-    {
-        // Custom validation logic
-    }
-}
-
-// FluentValidatorProvider handles both via the adapter pattern
-services.AddPipelineValidation(config =>
-    config.UseFluentValidation(options =>
-        options.ScanAssembly(Assembly.GetExecutingAssembly())));
+// Other models implement Hyperbee.Pipeline.Validation.IValidator<T>
+public class PaymentValidator : IValidator<Payment> { /* ValidateAsync overloads */ }
 ```
+
+`FluentValidatorProvider` finds only FluentValidation validators. To use both kinds, register your own `IValidatorProvider` that
+tries `FluentValidatorProvider` first and then your custom validators.
 
 ## Related Packages
 

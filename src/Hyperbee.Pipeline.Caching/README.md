@@ -1,6 +1,6 @@
 ﻿# Hyperbee.Pipeline.Caching
 
-The `Hyperbee.Pipeline.Caching` library is a set of extentsions to `Hyperbee.Pipeline` that adds support for caching within a pipeline using `Microsoft.Extensions.Caching` libraries.
+The `Hyperbee.Pipeline.Caching` library is a set of extensions to `Hyperbee.Pipeline` that adds support for caching within a pipeline using `Microsoft.Extensions.Caching` libraries.
 
 ## Memory Cache Examples
 For simple pipelines the previous step's return value can be used as the key:
@@ -102,7 +102,7 @@ Or defined seperately as part of the container use for the pipelines:
 services.AddPipeline( (factoryServices, rootProvider) =>
 {
     factoryServices.AddMemoryCache();
-    factoryServices.AddPipelineDefaultCacheSettings( absoluteExpirationRelativeToNow: TimeSpan.FromHours( 1 ) )
+    factoryServices.AddPipelineDefaultCacheSettings( absoluteExpirationRelativeToNow: TimeSpan.FromHours( 1 ) );
 } );
 ```
 
@@ -121,7 +121,7 @@ services.AddDistributedSqlServerCache(options =>
 
 An Optional `ICacheSerializer` can be registered. If one is missing the `JsonCacheSerializer` which uses `System.Text.Json.JsonSerializer` is used.
 ```csharp
-services.AddTransient<ICacheSerializer, JsonCacheSerializer>()
+services.AddTransient<ICacheSerializer, JsonCacheSerializer>();
 ```
 
 

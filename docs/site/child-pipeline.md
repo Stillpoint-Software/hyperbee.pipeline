@@ -1,6 +1,7 @@
 ---
 layout: default
 title: Child Pipelines
+description: "Use one pipeline or command as a step in another pipeline, with a shared context."
 nav_order: 5
 ---
 
@@ -37,7 +38,7 @@ Assert.AreEqual( "hello you again!", result );
 
 ## Composing Commands
 
-[Commands](command-pattern.md) are injectable wrappers around pipelines. You can compose a command's
+[Commands](command-pattern.html) are injectable wrappers around pipelines. You can compose a command's
 pipeline directly into another pipeline using `PipeAsync`, `CallAsync`, `PipeIf`, or `CallIf`. The
 command's pipeline is used as a step -- the pipeline context flows through without creating a new context.
 
@@ -51,5 +52,5 @@ var pipeline = PipelineFactory
     .Build();
 ```
 
-See [Commands](command-pattern.md) for more details.
+See [Commands](command-pattern.html) for more details.
 

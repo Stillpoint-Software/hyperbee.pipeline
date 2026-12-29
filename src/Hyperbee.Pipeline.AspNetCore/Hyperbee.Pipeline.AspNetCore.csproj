@@ -27,8 +27,8 @@
     <Copyright>Stillpoint Software, Inc.</Copyright>
     <Title>Hyperbee Pipeline AspNetCore</Title>
     <PackageId>Hyperbee.Pipeline.AspNetCore</PackageId>
-    <Description>ASP.NET Core integration for Hyperbee.Pipeline with command result mapping and validation</Description>
-    <PackageTags>pipeline;aspnetcore;minimal-api;validation</PackageTags>
+    <Description>ASP.NET Core result mapping for Hyperbee.Pipeline commands. Turns command results, validation failures, and exceptions into IResult responses and RFC 7807 problem details for minimal APIs.</Description>
+    <PackageTags>pipeline;aspnetcore;minimal-api;iresult;problem-details;rfc7807;validation;command-pattern</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
