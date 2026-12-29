@@ -1,300 +1,166 @@
 ---
-layout: default
 title: Commands
-description: "Write injectable commands around pipelines, compose them, and handle errors through CommandResult and the pipeline context."
+description: "Write injectable commands around pipelines with CommandFunction and CommandProcedure, register them, and run them."
 nav_order: 6
 ---
 
-# Command Pattern
+# Commands
 
-`ICommand*` interfaces and `Command*` base classes provide a lightweight pattern for constructing injectable commands built
-around pipelines and middleware.
+A command is an injectable class that owns one pipeline. It gives an operation of your application a name, an interface, and a
+constructor for its dependencies.
 
-| Interface                              | Class                                 | Description                                         |
-| -------------------------------------- | ------------------------------------- | --------------------------------------------------- |
-| ICommandFunction&lt;TStart,TOutput&gt; | CommandFunction&lt;TStart,TOutput&gt; | A command that takes an input and returns an output |
-| ICommandFunction&lt;TOutput&gt;        | CommandFunction&lt;TOutput&gt;        | A command that takes no input and returns an output |
-| ICommandProcedure&lt;TStart&gt;        | CommandProcedure&lt;TStart&gt;        | A command that takes an input and returns void      |
+| Interface | Base class | Input | Output |
+| --------- | ---------- | ----- | ------ |
+| `ICommandFunction<TStart, TOutput>` | `CommandFunction<TStart, TOutput>` | Yes | Yes |
+| `ICommandFunction<TOutput>` | `CommandFunction<TOutput>` | No | Yes |
+| `ICommandProcedure<TStart>` | `CommandProcedure<TStart>` | Yes | No |
 
-## Example 1
+## Write a Command
 
-Example of a command that takes an input and produces an output.
+Define an interface that extends one of the command interfaces, and a class that extends the matching base class. Build the pipeline
+in `CreatePipeline`:
 
 ```csharp
-public interface IMyCommand : ICommandFunction<Guid, String>
-{
-}
+public interface IShipOrderCommand : ICommandFunction<Guid, string>;
 
-public class MyCommand : CommandFunction<Guid, String>, IMyCommand
+public class ShipOrderCommand(
+    IOrderStore store,
+    IPipelineContextFactory pipelineContextFactory,
+    ILogger<ShipOrderCommand> logger
+) : CommandFunction<Guid, string>( pipelineContextFactory, logger ), IShipOrderCommand
 {
-    public MyCommand( IPipelineContextFactory pipelineContextFactory, ILogger<MyCommand> logger )
-        : base( pipelineContextFactory, logger )
-    {
-    }
-
-    protected override FunctionAsync<Guid, String> CreatePipeline()
+    protected override FunctionAsync<Guid, string> CreatePipeline()
     {
         return PipelineFactory
             .Start<Guid>()
-            .WithLogging()
-            .PipeAsync( GetString )
+            .PipeAsync( LoadOrderAsync )
+            .Pipe( CreateLabel )
             .Build();
     }
 
-    private async Task<String> GetString( IPipelineContext context, Guid id )
+    private async Task<Order> LoadOrderAsync( IPipelineContext context, Guid id )
     {
-        return id.ToString();
+        return await store.FindAsync( id, context.CancellationToken );
     }
-}
 
-// usage
-async Task Usage( IMyCommand command )
-{
-    var (context, result) = await command.ExecuteAsync( Guid.NewGuid() ); // result is a string
+    private static string CreateLabel( IPipelineContext context, Order order )
+    {
+        return $"SHIP-{order.Id:N}";
+    }
 }
 ```
 
-## Example 2
+The base class takes two arguments. The context factory creates a context for each run, and the logger becomes `context.Logger`.
 
-Example of a command that takes no input and produces an output.
+The interface of your own, `IShipOrderCommand`, keeps two commands with the same types apart. It also gives you something short to
+inject and to substitute in tests.
+
+### Without Input
 
 ```csharp
-public interface IMyCommand : ICommandFunction<String>
-{
-}
+public interface IGetVersionCommand : ICommandFunction<string>;
 
-public class MyCommand : CommandFunction<String>, IMyCommand
+public class GetVersionCommand( IPipelineContextFactory pipelineContextFactory, ILogger<GetVersionCommand> logger )
+    : CommandFunction<string>( pipelineContextFactory, logger ), IGetVersionCommand
 {
-    public MyCommand( IPipelineContextFactory pipelineContextFactory, ILogger<MyCommand> logger )
-        : base( pipelineContextFactory, logger )
-    {
-    }
-
-    protected override FunctionAsync<Arg.Empty, String> CreatePipeline()
+    protected override FunctionAsync<Arg.Empty, string> CreatePipeline()
     {
         return PipelineFactory
-            .Start<Arg.Empty>()
-            .WithLogging()
-            .Pipe( GetString )
+            .Start()
+            .Pipe( ( ctx, _ ) => "1.0" )
             .Build();
     }
-
-    private String GetString( IPipelineContext context, Arg.Empty _ )
-    {
-        return "Hello";
-    }
-}
-
-// usage
-async Task Usage( IMyCommand command )
-{
-    var (context, result) = await command.ExecuteAsync(); // result is "Hello"
 }
 ```
 
-## Example 3
-
-Example of a command that takes an input and produces no output.
+### Without Output
 
 ```csharp
-public interface IMyCommand : ICommandProcedure<String>
-{
-}
+public interface ISendReceiptCommand : ICommandProcedure<Order>;
 
-public class MyCommand : CommandProcedure<String>, IMyCommand
+public class SendReceiptCommand( IPipelineContextFactory pipelineContextFactory, ILogger<SendReceiptCommand> logger )
+    : CommandProcedure<Order>( pipelineContextFactory, logger ), ISendReceiptCommand
 {
-    public MyCommand( IPipelineContextFactory pipelineContextFactory, ILogger<MyCommand> logger )
-        : base( pipelineContextFactory, logger )
-    {
-    }
-
-    protected override ProcedureAsync<String> CreatePipeline()
+    protected override ProcedureAsync<Order> CreatePipeline()
     {
         return PipelineFactory
-            .Start<String>()
-            .WithLogging()
-            .Call( ExecSomeAction )
+            .Start<Order>()
+            .CallAsync( SendAsync )
             .BuildAsProcedure();
     }
 
-    private void ExecSomeAction( IPipelineContext context, String who )
+    private static Task SendAsync( IPipelineContext context, Order order )
     {
-        Console.WriteLine( $"Hello {who}" );
+        return Task.CompletedTask; // send an email
     }
-}
-
-// usage
-async Task Usage( IMyCommand command )
-{
-    var result = await command.ExecuteAsync( "me" ); // no output; check result.Context for errors
 }
 ```
 
-## Example 4
+## Register Commands
 
-Example of a command using `PipelineFactory.Create` with an injected `IPipelineMiddlewareProvider`
-to automatically apply cross-cutting hooks and wraps.
+`AddPipelineCommands` finds the public commands in an assembly, and registers each one under its interfaces:
 
 ```csharp
-public interface IDeleteSubscriptionCommand : ICommandFunction<string, DeleteOutput>
+services.AddPipeline( includeAllServices: true );
+services.AddPipelineCommands();
+```
+
+See [Dependency Injection](dependency-injection.html#register-commands) for other assemblies, lifetimes, and filters.
+
+## Run a Command
+
+`ExecuteAsync` creates a context, runs the pipeline, and returns a `CommandResult`:
+
+```csharp
+public class ShippingJob( IShipOrderCommand shipOrder )
 {
-}
-
-public class DeleteSubscriptionCommand : CommandFunction<string, DeleteOutput>, IDeleteSubscriptionCommand
-{
-    private readonly IPipelineMiddlewareProvider _middlewareProvider;
-
-    public DeleteSubscriptionCommand(
-        IPipelineMiddlewareProvider middlewareProvider,
-        IPipelineContextFactory pipelineContextFactory,
-        ILogger<DeleteSubscriptionCommand> logger )
-        : base( pipelineContextFactory, logger )
+    public async Task<string> RunAsync( Guid orderId, CancellationToken cancellation )
     {
-        _middlewareProvider = middlewareProvider;
-    }
+        var (context, label) = await shipOrder.ExecuteAsync( orderId, cancellation );
 
-    protected override FunctionAsync<string, DeleteOutput> CreatePipeline()
-    {
-        return PipelineFactory.Create<string, DeleteOutput>( _middlewareProvider, builder =>
-            builder
-                .Pipe( ValidateId )
-                .PipeAsync( LoadSubscriptionAsync )
-                .ValidateAsync()
-                .PipeAsync( DeleteSubscriptionAsync )
-                .Pipe( Result )
-        );
-    }
+        context.ThrowIfError();
 
-    // ... step methods
+        return label;
+    }
 }
 ```
 
-The `Create` method applies the provider's hooks after `Start` and wraps before `Build`, so every
-command that uses the provider gets consistent middleware without any extra boilerplate. See
-[Middleware](middleware.html) for more details on `IPipelineMiddlewareProvider`.
+`ExecuteAsync` does not throw when a step fails. See [Results and Errors](commands/results.html) for what to do with the outcome.
 
-To give different commands different middleware, inject a pipeline factory composed from profiles instead. See
-[Pipeline Profiles](pipeline-profiles.html) for a command written with and without them.
+## The Pipeline Is Built Once
+
+A command builds its pipeline on first use, and keeps it for as long as the instance lives. Two things follow:
+
+- Do not keep the state of a run in fields of the command. If the command is a singleton, runs share them. Use the pipeline's value,
+  or [`context.Items`](syntax/context.html#share-data-between-steps).
+- Decisions that differ per run belong in a step or a condition. Code in `CreatePipeline` itself runs once.
 
 ## Composing Commands into Pipelines
 
-Commands expose their inner pipeline delegate via the `PipelineFunction` property. This allows one command's
-pipeline to directly compose another command's pipeline as a step, without calling `ExecuteAsync`. The key
-benefit is that the pipeline context flows through naturally -- shared state, middleware, and cancellation are
-preserved, and an error in a composed command halts the outer pipeline (see
-[Halt-on-Error and the Boundary Model](#halt-on-error-and-the-boundary-model)).
-
-### PipeAsync with Commands
-
-Use `PipeAsync` to transform the pipeline value through a command's pipeline.
+A command can be a step in the pipeline of another one:
 
 ```csharp
-public interface IFormatCommand : ICommandFunction<string, string> { }
-public interface IParentCommand : ICommandFunction<string, string> { }
-
-public class FormatCommand : CommandFunction<string, string>, IFormatCommand
+public class FulfillmentPipeline( IShipOrderCommand shipOrder )
 {
-    public FormatCommand( IPipelineContextFactory pipelineContextFactory, ILogger<FormatCommand> logger )
-        : base( pipelineContextFactory, logger )
-    {
-    }
-
-    protected override FunctionAsync<string, string> CreatePipeline()
+    public FunctionAsync<Order, string> Create()
     {
         return PipelineFactory
-            .Start<string>()
-            .Pipe( ( ctx, arg ) => $"[{arg}]" )
+            .Start<Order>()
+            .Pipe( ( ctx, order ) => order.Id )
+            .PipeAsync( shipOrder )
             .Build();
     }
 }
-
-public class ParentCommand : CommandFunction<string, string>, IParentCommand
-{
-    private readonly IFormatCommand _formatCommand;
-
-    public ParentCommand(
-        IFormatCommand formatCommand,
-        IPipelineContextFactory pipelineContextFactory,
-        ILogger<ParentCommand> logger )
-        : base( pipelineContextFactory, logger )
-    {
-        _formatCommand = formatCommand;
-    }
-
-    protected override FunctionAsync<string, string> CreatePipeline()
-    {
-        return PipelineFactory
-            .Start<string>()
-            .Pipe( ( ctx, arg ) => arg.ToUpper() )
-            .PipeAsync( _formatCommand )    // compose the command's pipeline directly
-            .Build();
-    }
-}
-
-// "hello" -> "HELLO" -> "[HELLO]"
 ```
 
-### CallAsync with Commands
+See [Composing Commands](commands/composing.html).
 
-Use `CallAsync` to run a command's pipeline for side effects while preserving the current value.
+## Halt-on-Error and the Boundary Model
 
-```csharp
-public interface ILogCommand : ICommandProcedure<string> { }
+Running a command returns a result and never throws because of a failed step. Inside it, an error halts the pipeline, including an
+error in a composed command. [Error Handling](syntax/error-handling.html) explains both, and how to change them.
 
-// In a pipeline:
-.CallAsync( _logCommand )   // runs the command, preserves input value
-.Pipe( ( ctx, arg ) => arg + " done" )
-```
+## In This Section
 
-### PipeIf and CallIf with Commands
-
-Conditionally compose a command's pipeline based on a runtime condition.
-
-```csharp
-.PipeIf( ( ctx, arg ) => arg.Length > 5, _formatCommand )
-.CallIf( ( ctx, arg ) => arg.StartsWith( "log:" ), _logCommand )
-```
-
-### Halt-on-Error and the Boundary Model
-
-A pipeline has two distinct boundaries, and they behave differently on error.
-
-The outermost boundary returns a result and does not throw. Running a built pipeline
-(or a command's `ExecuteAsync`) captures any failure on the context rather than
-propagating it as an exception -- `CommandResult.Context` exposes `Success`,
-`IsError`, and `Exception` as diagnostics. This is the same model as a compiler that
-returns a result with diagnostics rather than throwing on a compile error. (Set
-`context.Throws` to opt a specific run into rethrowing instead.)
-
-Between steps, progression halts on error. When any step -- including a composed
-command -- fails with an exception, the pipeline stops: subsequent steps do not run,
-and the failure surfaces at the boundary as `IsError` / `Exception`. This prevents a
-swallowed error from feeding `default` data into later steps. Because the halt reuses
-the cancellation short-circuit, an errored pipeline also reports `IsCanceled == true`;
-`IsError` distinguishes an error from a plain cancellation.
-
-This halt-on-error behavior is the default. To restore the prior behavior, where
-steps continue running after an error is recorded, configure it once at DI wire-up:
-
-```csharp
-services.AddPipeline( configure: options => options.HaltOnError = false );
-```
-
-The option composes with the other `AddPipeline` overloads:
-
-```csharp
-services.AddPipeline(
-    ( factoryServices, rootProvider ) => { /* register factory services */ },
-    options => options.HaltOnError = false );
-```
-
-### Implicit Conversion
-
-`CommandFunction` and `CommandProcedure` define implicit conversion operators to their respective delegate
-types. When you have a concrete command reference, the implicit conversion allows direct use anywhere a
-`FunctionAsync` or `ProcedureAsync` is expected.
-
-```csharp
-CommandFunction<string, string> command = /* ... */;
-FunctionAsync<string, string> function = command; // implicit conversion
-```
+- [Composing Commands](commands/composing.html)
+- [Results and Errors](commands/results.html)
