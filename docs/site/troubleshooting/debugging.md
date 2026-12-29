@@ -79,8 +79,9 @@ compose. The steps run after that.
 A failure does not reach your code as an exception, unless you ask for it. Two ways to see where it happened:
 
 - Read `context.FailedStep` and `context.Exception` after the run. In a debugger, hovering over the context shows both.
-- Have the debugger break when the exception is thrown. In Visual Studio, use the Exception Settings window. In VS Code, use
-  the exception options in the Breakpoints view.
+- Have the debugger break when the exception is thrown. In Visual Studio, use the Exception Settings window. VS Code
+  already does this with its default settings, because only library code catches the exception. Choose Continue to go on, or clear
+  **User-Unhandled Exceptions** in the Breakpoints view.
 
 See [Error Handling](../syntax/error-handling.html).
 
@@ -132,7 +133,8 @@ Pipe format (QuoteService.cs:24)
 `GetSteps` returns the same steps as objects. The tree is created when you ask for it, so a pipeline that you do not describe does not pay
 for it.
 
-In a debugger, expand a pipeline and look at `Steps`. In a command, look at `PipelineSteps`, which is empty until the first run.
+In a debugger, expand a pipeline and look at `Steps`. In a command, look at `PipelineSteps` under the non-public members. It is empty
+until the first run. To print the steps in the Debug Console of VS Code, enter `pipeline.Describe(),nq`.
 
 ## Skip the Library, or Step into It
 
