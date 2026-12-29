@@ -6,6 +6,8 @@ nav_order: 16
 
 # Troubleshooting
 
+To follow a pipeline step by step in the debugger, see [Debugging Pipelines](troubleshooting/debugging.html).
+
 ## Results
 
 ### The result is null, and there is no exception
@@ -148,6 +150,10 @@ Pass it to `ToResult( mapper )`. Registering it is not enough. See [Result Mappe
 ### A canceled pipeline returns 200
 
 Stopping early is not a failure. To report one, use `FailAfter`. See [Early returns](aspnetcore/results.html#early-returns).
+
+## In This Section
+
+- [Debugging Pipelines](troubleshooting/debugging.html): stop at each step, find the step that failed, and step into the library.
 
 ## Still Stuck?
 
