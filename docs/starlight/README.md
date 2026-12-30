@@ -47,3 +47,9 @@ The parent page stays at the top level, such as `docs/site/middleware.md`, and a
 Edit `llms-intro.txt` when the install steps, main API, or guidance on when to use the library changes.
 
 Pushing to `main` publishes the site through `.github/workflows/deploy-gh-pages.yml`.
+
+## Dependency overrides
+
+`package.json` overrides two dependencies of `svgo`, which Astro installs: `css-select` and `css-what`.
+The versions that `svgo` 4.1.0 asks for have known vulnerabilities, and no newer `svgo` release fixes them.
+Remove the `overrides` block once `svgo` asks for `css-select` 7 and `css-what` 8.1 or later itself.
