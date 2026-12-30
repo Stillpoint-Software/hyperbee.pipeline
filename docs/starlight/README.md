@@ -46,4 +46,9 @@ The parent page stays at the top level, such as `docs/site/middleware.md`, and a
 `llms.txt` is generated on every build from `docs/site/llms-intro.txt` and each page's title and description.
 Edit `llms-intro.txt` when the install steps, main API, or guidance on when to use the library changes.
 
+Every page except the home page is also served as Markdown, such as `syntax.md` for `syntax.html`, by `src/pages/[...slug].md.ts`.
+The "Copy page" menu above each title comes from `src/components/PageActions.astro` and uses that Markdown.
+
+The agent skill is in `skills/hyperbee-pipeline`. Update it with `docs/site/syntax/designing-steps.md`, so that they agree.
+
 Pushing to `main` publishes the site through `.github/workflows/deploy-gh-pages.yml`.
