@@ -35,6 +35,7 @@
     <None Include="$(MSBuildThisFileDirectory)caching\memory.md" />
     <None Include="$(MSBuildThisFileDirectory)commands\composing.md" />
     <None Include="$(MSBuildThisFileDirectory)commands\results.md" />
+    <None Include="$(MSBuildThisFileDirectory)getting-started\ai-agents.md" />
     <None Include="$(MSBuildThisFileDirectory)getting-started\concepts.md" />
     <None Include="$(MSBuildThisFileDirectory)getting-started\first-pipeline.md" />
     <None Include="$(MSBuildThisFileDirectory)getting-started\installation.md" />
@@ -62,6 +63,7 @@
     <None Include="$(MSBuildThisFileDirectory)syntax\collections.md" />
     <None Include="$(MSBuildThisFileDirectory)syntax\conditional-flow.md" />
     <None Include="$(MSBuildThisFileDirectory)syntax\context.md" />
+    <None Include="$(MSBuildThisFileDirectory)syntax\designing-steps.md" />
     <None Include="$(MSBuildThisFileDirectory)syntax\error-handling.md" />
     <None Include="$(MSBuildThisFileDirectory)syntax\parallel.md" />
     <None Include="$(MSBuildThisFileDirectory)syntax\statements.md" />

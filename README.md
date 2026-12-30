@@ -36,6 +36,16 @@ Targets `net11.0`, `net10.0`, and `netstandard2.1`. MIT licensed. [Read the docu
 - You want retries, timeouts, or transactions around a group of steps. Write a wrap, or put a
   [Polly](https://www.pollydocs.org/) resilience pipeline in one: see [Retries and Timeouts](https://stillpoint-software.github.io/hyperbee.pipeline/middleware/resilience.html).
 
+## Use it with AI agents
+
+Install the skill, so that your coding agent divides pipelines into clean steps and reusable middleware:
+
+```
+npx skills add Stillpoint-Software/hyperbee.pipeline
+```
+
+See [Use with AI Agents](https://stillpoint-software.github.io/hyperbee.pipeline/getting-started/ai-agents.html) for other ways.
+
 ## What is included
 
 A pipeline is a sequence of steps where the output of one step is the input of the next.

@@ -6,6 +6,7 @@
 - Build and run: `using Hyperbee.Pipeline; using Hyperbee.Pipeline.Context;` then `var run = PipelineFactory.Start<string>().Pipe( ( ctx, arg ) => $"hello {arg}" ).Build();` and `await run( new PipelineContext(), "world" )`.
 - Every pipeline starts with `PipelineFactory.Start<TStart>()`. There is no `PipelineBuilder.Create` or `PipelineBuilder.Start`.
 - `Pipe` and `PipeAsync` change the value. `Call` and `CallAsync` run a side effect and keep the value.
+- Give each step one job, as a named method: start a new step for each load, save, service call, or decision. Put logging, timing, retries, and transactions in a hook or a wrap, not in a step.
 - A built pipeline doesn't throw when a step fails. It stops, returns the default value, and records the exception on the context. Check `context.IsError`, or call `context.ThrowIfError()`.
 - `Hook` middleware surrounds each step and goes right after `Start`. `Wrap` middleware surrounds all the steps before it.
 - Loops and reductions name their types: `.ForEach().Type<TElement>( ... )` and `.Reduce().Type<TElement, TNext>( ... )`.
