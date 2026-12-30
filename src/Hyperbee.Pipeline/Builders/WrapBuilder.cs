@@ -7,6 +7,13 @@ namespace Hyperbee.Pipeline;
 
 public static class WrapBuilder
 {
+    /// <summary>
+    /// Adds middleware that surrounds all the steps before it, as one group. The last wrap is the outermost.
+    /// </summary>
+    /// <remarks>
+    /// Use a wrap for retries, transactions, and timing. To reuse one, write an extension method on
+    /// <see cref="IPipelineBuilder{TStart, TOutput}"/> that calls this one.
+    /// </remarks>
     public static IPipelineBuilder<TStart, TOutput> WrapAsync<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> parent,
         MiddlewareAsync<TStart, TOutput> pipelineMiddleware,
@@ -16,6 +23,13 @@ public static class WrapBuilder
         return WrapBuilder<TStart, TOutput>.WrapAsync( parent, pipelineMiddleware, null, name );
     }
 
+    /// <summary>
+    /// Adds middleware that surrounds all the steps before it, as one group. The last wrap is the outermost.
+    /// </summary>
+    /// <remarks>
+    /// Use a wrap for retries, transactions, and timing. To reuse one, write an extension method on
+    /// <see cref="IPipelineBuilder{TStart, TOutput}"/> that calls this one.
+    /// </remarks>
     public static IPipelineBuilder<TStart, TOutput> WrapAsync<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> parent,
         MiddlewareAsync<TStart, TOutput> pipelineMiddleware,
@@ -25,6 +39,13 @@ public static class WrapBuilder
         return WrapBuilder<TStart, TOutput>.WrapAsync( parent, pipelineMiddleware, config );
     }
 
+    /// <summary>
+    /// Adds middleware that surrounds all the steps before it, as one group. The last wrap is the outermost.
+    /// </summary>
+    /// <remarks>
+    /// Use a wrap for retries, transactions, and timing. To reuse one, write an extension method on
+    /// <see cref="IPipelineBuilder{TStart, TOutput}"/> that calls this one.
+    /// </remarks>
     public static IPipelineBuilder<TStart, TOutput> WrapAsync<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> parent,
         IEnumerable<MiddlewareAsync<TStart, TOutput>> pipelineMiddleware,

@@ -6,6 +6,12 @@ namespace Hyperbee.Pipeline;
 
 public static class HookBuilder
 {
+    /// <summary>
+    /// Adds middleware that surrounds each step, one at a time. Hooks go right after <c>Start</c>, and the last one is the outermost.
+    /// </summary>
+    /// <remarks>
+    /// To reuse a hook, write an extension method on <see cref="IPipelineStartBuilder{TStart, TOutput}"/> that calls this one.
+    /// </remarks>
     public static IPipelineStartBuilder<TStart, TOutput> HookAsync<TStart, TOutput>(
         this IPipelineStartBuilder<TStart, TOutput> parent,
         MiddlewareAsync<object, object> functionMiddleware
@@ -14,6 +20,12 @@ public static class HookBuilder
         return HookBuilder<TStart, TOutput>.HookAsync( parent, functionMiddleware );
     }
 
+    /// <summary>
+    /// Adds middleware that surrounds each step, one at a time. Hooks go right after <c>Start</c>, and the last one is the outermost.
+    /// </summary>
+    /// <remarks>
+    /// To reuse a hook, write an extension method on <see cref="IPipelineStartBuilder{TStart, TOutput}"/> that calls this one.
+    /// </remarks>
     public static IPipelineStartBuilder<TStart, TOutput> HookAsync<TStart, TOutput>(
         this IPipelineStartBuilder<TStart, TOutput> parent,
         IEnumerable<MiddlewareAsync<object, object>> functionMiddleware
