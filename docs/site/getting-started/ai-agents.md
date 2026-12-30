@@ -35,6 +35,9 @@ Without skills, paste this into `AGENTS.md`, `CLAUDE.md`, or the instructions fi
 - Write steps as named methods. If a name needs "and", split the step.
 - Put logging, timing, retries, transactions, and exception mapping in a hook or a wrap, not in a step.
 - Write middleware and shared steps as extension methods, and look for an existing one first.
+- If the repository has a pipeline factory for this kind of command, inject it instead of calling PipelineFactory.Start.
+  Do not add middleware that its profiles already apply.
+- When about three commands repeat the same middleware, suggest a pipeline profile.
 - An operation that is one call can be one step.
 - Details: https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.md
 ```

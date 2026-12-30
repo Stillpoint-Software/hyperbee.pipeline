@@ -104,6 +104,16 @@ public static class TimingMiddleware
 }
 ```
 
+## Share middleware between commands
+
+- **If the repository has pipeline factories** (interfaces that extend `IComposedPipelineFactory`), inject the one for this kind of command,
+  and call `pipelines.Create<TStart, TOutput>( builder => builder... )` instead of `PipelineFactory.Start`. Read its profiles first. Do not add
+  middleware that they already apply. Two retries of 3 make up to 9 attempts.
+- **If about three commands repeat the same middleware**, suggest a `PipelineProfile` and a factory to the user. Do not create one for a
+  single command.
+- **Put a retry in the command that makes the request.** A command that only combines others never sees their exceptions, so a retry there
+  does not run. Use the default factory for it, not one that opens a transaction.
+
 ## Get these right
 
 - Start with `PipelineFactory.Start<T>()`. There is no `PipelineBuilder.Start`.
@@ -119,6 +129,7 @@ public static class TimingMiddleware
 
 - `CreatePipeline` alone tells a reader what the operation does.
 - No step has its own stopwatch, retry loop, or transaction.
+- No middleware is applied twice, by the command and by a profile.
 - Each step is one job that you can name without "and".
 - The code builds, and a test covers a failure as well as a success.
 
@@ -128,6 +139,7 @@ Fetch these when you need them:
 
 - Designing steps: https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.md
 - Middleware: https://stillpoint-software.github.io/hyperbee.pipeline/middleware.md
+- Profiles and factories: https://stillpoint-software.github.io/hyperbee.pipeline/pipeline-profiles.md
 - Commands: https://stillpoint-software.github.io/hyperbee.pipeline/command-pattern.md
 - Testing: https://stillpoint-software.github.io/hyperbee.pipeline/testing.md
 - All pages: https://stillpoint-software.github.io/hyperbee.pipeline/llms.txt

@@ -191,6 +191,47 @@ Write the middleware as an extension method, so that other pipelines can use it.
 [Write Reusable Middleware](../middleware.html#write-reusable-middleware). When several pipelines share a step, make that an
 [extension method](../extending.html) too.
 
+## Share Middleware Between Commands
+
+An extension method saves you from writing middleware twice, but every command must still remember to call it. How many pipelines need the
+behavior decides where it goes:
+
+| Needed by | Use |
+| --------- | --- |
+| Some steps of one pipeline | A child pipeline with a wrap, as in the example above |
+| A few pipelines | An extension method |
+| Every pipeline | A [middleware provider](../middleware/providers.html), or a default profile |
+| Every command of one kind, such as HTTP or database | A [profile](../pipeline-profiles.html), used through a pipeline factory |
+
+These lines, repeated in every command that calls another service, are a sign that you need a profile:
+
+```csharp
+return PipelineFactory
+    .Start<string>()
+    .WithStepLogging()
+    .PipeAsync( GetRateAsync )
+    .WithRetry( 3 )
+    .WithTiming()
+    .Build();
+```
+
+With a factory for that kind of command, only the step is left:
+
+```csharp
+return pipelines.Create<string, Rate>( builder =>
+    builder
+        .PipeAsync( GetRateAsync )
+);
+```
+
+[Pipeline Profiles](../pipeline-profiles.html) shows how to define the profiles and the factory, here an `IHttpPipelineFactory` that the command
+injects.
+
+- Do not write a profile for one command. Wait until about three repeat the same middleware.
+- Do not add middleware to a command when its profiles already apply it. Two retries of 3 make up to 9 attempts.
+- Put a retry in the command that makes the request. A command that only combines others never sees their exceptions, so a retry there does
+  not run.
+
 ## When One Step Is Enough
 
 More steps are not always better. Keep one step when:
