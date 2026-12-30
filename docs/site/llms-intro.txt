@@ -15,4 +15,4 @@
 - When caching with `PipeCacheAsync`, return a new options object that sets `Key`, with a prefix for the pipeline and everything that the result depends on.
 - The library has no built-in telemetry. Add logs, traces, and metrics with a wrap or a hook.
 - Use it when an operation has several async steps that share middleware, validation, or cancellation.
-- Prefer MediatR when you mainly need to send requests or notifications to handlers. Prefer TPL Dataflow for buffered, parallel processing of a stream of items. Prefer Polly when you only need retries, timeouts, or circuit breakers.
+- For retries, circuit breakers, or rate limits around a group of steps, run a Polly `ResiliencePipeline` inside a wrap.
