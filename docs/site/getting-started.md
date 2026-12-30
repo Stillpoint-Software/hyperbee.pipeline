@@ -39,12 +39,5 @@ Use a pipeline when:
 - An operation has several async steps, and you want to test and reuse them separately.
 - Many operations need the same logging, transactions, validation, or claims checks.
 - You want failures and cancellation recorded in one place, and mapped to HTTP responses in one place.
-
-Use something else when:
-
-- **You mainly need to send requests or notifications to handlers.** [MediatR](https://github.com/LuckyPennySoftware/MediatR)
-  is built for that.
-- **You process a stream of items with buffering and parallel workers.** Use
-  [TPL Dataflow](https://learn.microsoft.com/dotnet/standard/parallel-programming/dataflow-task-parallel-library).
-- **You only need retries, timeouts, or circuit breakers.** Use [Polly](https://github.com/App-vNext/Polly).
-- **The operation is one or two calls.** A plain async method is simpler.
+- You want retries, timeouts, or transactions around a group of steps. Write a wrap, or put a
+  [Polly](https://www.pollydocs.org/) resilience pipeline in one: see [Retries and Timeouts](middleware/resilience.html).
