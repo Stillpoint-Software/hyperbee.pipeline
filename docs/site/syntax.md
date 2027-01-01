@@ -109,3 +109,4 @@ var day = await today( new PipelineContext() );
 - [Cancellation](syntax/cancellation.html)
 - [Error Handling](syntax/error-handling.html)
 - [The Context](syntax/context.html)
+- [Designing Steps](syntax/designing-steps.html)

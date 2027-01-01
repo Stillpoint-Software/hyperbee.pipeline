@@ -9,6 +9,14 @@ namespace Hyperbee.Pipeline;
 
 public static class PipeStatementBuilder
 {
+    /// <summary>
+    /// Adds a step that replaces the value with the result of <paramref name="next"/>.
+    /// </summary>
+    /// <remarks>
+    /// Give each step one job, and name its method for that job. A step that loads, decides, and saves is three steps.
+    /// Put logging, retries, and transactions in <c>HookAsync</c> or <c>WrapAsync</c>.
+    /// See <see href="https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.html">Designing Steps</see>.
+    /// </remarks>
     public static IPipelineBuilder<TStart, TNext> Pipe<TStart, TOutput, TNext>(
         this IPipelineBuilder<TStart, TOutput> parent,
         Function<TOutput, TNext> next,
@@ -20,6 +28,14 @@ public static class PipeStatementBuilder
         return PipeStatementBuilder<TStart, TOutput>.Pipe( parent, next, null, name, null, file, line );
     }
 
+    /// <summary>
+    /// Adds a step that replaces the value with the result of <paramref name="next"/>.
+    /// </summary>
+    /// <remarks>
+    /// Give each step one job, and name its method for that job. A step that loads, decides, and saves is three steps.
+    /// Put logging, retries, and transactions in <c>HookAsync</c> or <c>WrapAsync</c>.
+    /// See <see href="https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.html">Designing Steps</see>.
+    /// </remarks>
     public static IPipelineBuilder<TStart, TNext> Pipe<TStart, TOutput, TNext>(
         this IPipelineBuilder<TStart, TOutput> parent,
         Function<TOutput, TNext> next,
@@ -32,6 +48,14 @@ public static class PipeStatementBuilder
         return PipeStatementBuilder<TStart, TOutput>.Pipe( parent, next, config, null, expression, file, line );
     }
 
+    /// <summary>
+    /// Adds an asynchronous step that replaces the value with the result of <paramref name="next"/>.
+    /// </summary>
+    /// <remarks>
+    /// Give each step one job, and name its method for that job. A step that loads, decides, and saves is three steps.
+    /// Put logging, retries, and transactions in <c>HookAsync</c> or <c>WrapAsync</c>.
+    /// See <see href="https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.html">Designing Steps</see>.
+    /// </remarks>
     public static IPipelineBuilder<TStart, TNext> PipeAsync<TStart, TOutput, TNext>(
         this IPipelineBuilder<TStart, TOutput> parent,
         FunctionAsync<TOutput, TNext> next,
@@ -43,6 +67,14 @@ public static class PipeStatementBuilder
         return PipeStatementBuilder<TStart, TOutput>.PipeAsync( parent, next, null, name, null, file, line );
     }
 
+    /// <summary>
+    /// Adds an asynchronous step that replaces the value with the result of <paramref name="next"/>.
+    /// </summary>
+    /// <remarks>
+    /// Give each step one job, and name its method for that job. A step that loads, decides, and saves is three steps.
+    /// Put logging, retries, and transactions in <c>HookAsync</c> or <c>WrapAsync</c>.
+    /// See <see href="https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.html">Designing Steps</see>.
+    /// </remarks>
     public static IPipelineBuilder<TStart, TNext> PipeAsync<TStart, TOutput, TNext>(
         this IPipelineBuilder<TStart, TOutput> parent,
         FunctionAsync<TOutput, TNext> next,

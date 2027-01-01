@@ -76,10 +76,16 @@ public static class TimingMiddleware
         return builder.HookAsync( async ( context, argument, next ) =>
         {
             var started = Stopwatch.GetTimestamp();
-            var result = await next( context, argument );
 
-            context.Logger?.LogDebug( "{Step}: {Elapsed}", context.Name, Stopwatch.GetElapsedTime( started ) );
-            return result;
+            try
+            {
+                return await next( context, argument );
+            }
+            finally
+            {
+                // "finally" also logs when the step throws.
+                context.Logger?.LogDebug( "{Step}: {Elapsed}", context.Name, Stopwatch.GetElapsedTime( started ) );
+            }
         } );
     }
 
@@ -89,10 +95,15 @@ public static class TimingMiddleware
         return builder.WrapAsync( async ( context, argument, next ) =>
         {
             var started = Stopwatch.GetTimestamp();
-            var result = await next( context, argument );
 
-            context.Logger?.LogInformation( "Completed in {Elapsed}", Stopwatch.GetElapsedTime( started ) );
-            return result;
+            try
+            {
+                return await next( context, argument );
+            }
+            finally
+            {
+                context.Logger?.LogInformation( "Completed in {Elapsed}", Stopwatch.GetElapsedTime( started ) );
+            }
         } );
     }
 }

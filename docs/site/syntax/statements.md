@@ -89,6 +89,8 @@ These are the signatures that each method accepts:
 | `Call` | `void Step( IPipelineContext context, TOutput argument )` |
 | `CallAsync` | `Task Step( IPipelineContext context, TOutput argument )` |
 
+See [Designing Steps](designing-steps.html) for how much to put in one step.
+
 ## Name a Step
 
 Middleware can read the name of the current step from `context.Name`. By default, it is one of these:

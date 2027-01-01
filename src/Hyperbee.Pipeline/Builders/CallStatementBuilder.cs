@@ -9,6 +9,13 @@ namespace Hyperbee.Pipeline;
 
 public static class CallStatementBuilder
 {
+    /// <summary>
+    /// Adds a step that runs <paramref name="next"/> for its side effect, and keeps the value.
+    /// </summary>
+    /// <remarks>
+    /// Use <c>CallAsync</c> for asynchronous work. The pipeline does not wait for an <c>async</c> lambda that is passed to <c>Call</c>.
+    /// See <see href="https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.html">Designing Steps</see>.
+    /// </remarks>
     public static IPipelineBuilder<TStart, TOutput> Call<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> parent,
         Procedure<TOutput> next,
@@ -20,6 +27,13 @@ public static class CallStatementBuilder
         return CallStatementBuilder<TStart, TOutput>.Call( parent, next, null, name, null, file, line );
     }
 
+    /// <summary>
+    /// Adds a step that runs <paramref name="next"/> for its side effect, and keeps the value.
+    /// </summary>
+    /// <remarks>
+    /// Use <c>CallAsync</c> for asynchronous work. The pipeline does not wait for an <c>async</c> lambda that is passed to <c>Call</c>.
+    /// See <see href="https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.html">Designing Steps</see>.
+    /// </remarks>
     public static IPipelineBuilder<TStart, TOutput> Call<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> parent,
         Procedure<TOutput> next,
@@ -32,6 +46,12 @@ public static class CallStatementBuilder
         return CallStatementBuilder<TStart, TOutput>.Call( parent, next, config, null, expression, file, line );
     }
 
+    /// <summary>
+    /// Adds an asynchronous step that runs <paramref name="next"/> for its side effect, such as saving or sending, and keeps the value.
+    /// </summary>
+    /// <remarks>
+    /// See <see href="https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.html">Designing Steps</see>.
+    /// </remarks>
     public static IPipelineBuilder<TStart, TOutput> CallAsync<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> parent,
         ProcedureAsync<TOutput> next,
@@ -43,6 +63,12 @@ public static class CallStatementBuilder
         return CallStatementBuilder<TStart, TOutput>.CallAsync( parent, next, null, name, null, file, line );
     }
 
+    /// <summary>
+    /// Adds an asynchronous step that runs <paramref name="next"/> for its side effect, such as saving or sending, and keeps the value.
+    /// </summary>
+    /// <remarks>
+    /// See <see href="https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.html">Designing Steps</see>.
+    /// </remarks>
     public static IPipelineBuilder<TStart, TOutput> CallAsync<TStart, TOutput>(
         this IPipelineBuilder<TStart, TOutput> parent,
         ProcedureAsync<TOutput> next,

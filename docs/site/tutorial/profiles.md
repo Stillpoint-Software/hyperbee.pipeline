@@ -29,12 +29,16 @@ public static class LoggingMiddleware
         {
             var started = Stopwatch.GetTimestamp();
 
-            var result = await next( context, argument );
-
-            context.Logger?.LogInformation(
-                "Step {Step} took {Elapsed}", context.Name, Stopwatch.GetElapsedTime( started ) );
-
-            return result;
+            try
+            {
+                return await next( context, argument );
+            }
+            finally
+            {
+                // "finally" also logs when the step throws.
+                context.Logger?.LogInformation(
+                    "Step {Step} took {Elapsed}", context.Name, Stopwatch.GetElapsedTime( started ) );
+            }
         } );
     }
 }

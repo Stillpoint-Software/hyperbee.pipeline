@@ -43,6 +43,8 @@ The parent page stays at the top level, such as `docs/site/middleware.md`, and a
 
 ## AI and search discovery
 
+The agent skill is in `skills/hyperbee-pipeline`. Update it with `docs/site/syntax/designing-steps.md`, so that they agree.
+
 `llms.txt` is generated on every build from `docs/site/llms-intro.txt` and each page's title and description.
 Edit `llms-intro.txt` when the install steps, main API, or guidance on when to use the library changes.
 

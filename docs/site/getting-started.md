@@ -24,6 +24,7 @@ Console.WriteLine( await greet( new PipelineContext(), " Ada " ) ); // Hello Ada
 - [Installation](getting-started/installation.html): which packages to install, and the .NET versions they support.
 - [Your First Pipeline](getting-started/first-pipeline.html): build, run, and extend a pipeline in a console app.
 - [Core Concepts](getting-started/concepts.html): steps, context, boundaries, and middleware in one page.
+- [Use with AI Agents](getting-started/ai-agents.html): give your coding agent the rules for writing good pipelines.
 
 ## Choose a Path
 
