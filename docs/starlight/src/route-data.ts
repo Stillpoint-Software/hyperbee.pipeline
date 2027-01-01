@@ -5,7 +5,6 @@ const siteName = 'Hyperbee Pipeline';
 // Finishes the metadata that search engines read:
 // - The address of the home page is the site root. Starlight gives /index.html, because pages are built as files.
 // - Each page describes itself with JSON-LD.
-// - Each page except the home page links to its Markdown, for AI tools.
 export const onRequest = defineRouteMiddleware((context) => {
   const { entry, head } = context.locals.starlightRoute;
   if (entry.id === '404') return;
@@ -19,11 +18,6 @@ export const onRequest = defineRouteMiddleware((context) => {
   ogUrl.attrs.content = url;
 
   const isHome = url.endsWith('/');
-  if (!isHome) {
-    const href = url.replace(/\.html$/, '.md');
-    head.push({ tag: 'link', attrs: { rel: 'alternate', type: 'text/markdown', href } });
-  }
-
   const data = {
     '@context': 'https://schema.org',
     '@type': isHome ? 'WebSite' : 'WebPage',
