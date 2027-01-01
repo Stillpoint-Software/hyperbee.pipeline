@@ -31,57 +31,16 @@ errors name one step, and nothing can be reused or retried alone.
 | Step or middleware used by several pipelines | An extension method |
 | Operation with its own services | A command: `CommandFunction<TStart, TOutput>` or `CommandProcedure<TStart>` |
 
+The library does not include `WithRetry` or any other retry. Look for one in the repository, or write it as shown in
+https://stillpoint-software.github.io/hyperbee.pipeline/middleware/resilience.md.
+
+**Retry only what is safe to repeat.** A request can succeed even when its reply is lost, so a retried payment can pay twice. Retry reads, or
+send an idempotency key that comes with the request and stays the same for every attempt. Without one, do not retry.
+
 ## Example
 
-```csharp
-public class RefundOrderCommand(
-    IOrderStore store,
-    IPaymentGateway payments,
-    IPipelineContextFactory pipelineContextFactory,
-    ILogger<RefundOrderCommand> logger
-) : CommandFunction<RefundOrder, Receipt>( pipelineContextFactory, logger )
-{
-    // Carries data between steps. Change it with "with". Never keep the data of a run in fields.
-    private record Refund( RefundOrder Request, Order Order, decimal Amount );
-
-    protected override FunctionAsync<RefundOrder, Receipt> CreatePipeline()
-    {
-        return PipelineFactory
-            .Start<RefundOrder>()
-            .PipeAsync( LoadOrderAsync )
-            .PipeIf( IsLate, late => late
-                .Pipe( DeductLateFee )
-            )
-            .Call( payment => payment
-                .CallAsync( SendPaymentAsync )
-                .WithRetry( maxAttempts: 3 )    // an extension method around WrapAsync
-            )
-            .CallAsync( SaveRefundAsync )
-            .Pipe( CreateReceipt )
-            .Build();
-    }
-
-    private async Task<Refund> LoadOrderAsync( IPipelineContext context, RefundOrder request )
-    {
-        var order = await store.FindAsync( request.OrderId, context.CancellationToken );
-
-        if ( order is null )
-        {
-            context.FailAfter( "The order was not found.", nameof( request.OrderId ) );
-            return null;
-        }
-
-        return new Refund( request, order, order.Total );
-    }
-
-    private static Refund DeductLateFee( IPipelineContext context, Refund refund )
-    {
-        return refund with { Amount = refund.Amount * 0.9m };
-    }
-
-    // ... one short method for each of the other steps
-}
-```
+Before you write or split a command, read the refund example, which shows a command before and after it is divided:
+https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.md
 
 ## Reusable middleware
 
@@ -95,10 +54,16 @@ public static class TimingMiddleware
         return builder.WrapAsync( async ( context, argument, next ) =>
         {
             var started = Stopwatch.GetTimestamp();
-            var result = await next( context, argument );
 
-            context.Logger?.LogInformation( "Completed in {Elapsed}", Stopwatch.GetElapsedTime( started ) );
-            return result;
+            try
+            {
+                return await next( context, argument );
+            }
+            finally
+            {
+                // "finally" also logs when a step throws.
+                context.Logger?.LogInformation( "Completed in {Elapsed}", Stopwatch.GetElapsedTime( started ) );
+            }
         } );
     }
 }
@@ -119,8 +84,11 @@ public static class TimingMiddleware
 - Start with `PipelineFactory.Start<T>()`. There is no `PipelineBuilder.Start`.
 - Every step receives the context first: `( context, value )`.
 - Never pass an `async` lambda to `Pipe` or `Call`. Use `PipeAsync` or `CallAsync`.
-- A built pipeline and `ExecuteAsync` do not throw when a step fails. Check `context.Success`, or call `context.ThrowIfError()`.
-- For an expected failure, such as a missing record, call `context.FailAfter( ... )` from `Hyperbee.Pipeline.Validation`. Do not throw.
+- A built pipeline and `ExecuteAsync` do not throw when a step fails. Check `context.Success`. `context.ThrowIfError()` rethrows an exception
+  from a step, but does nothing after `FailAfter`.
+- For an expected failure, call `context.FailAfter( ... )` from `Hyperbee.Pipeline.Validation`. Do not throw. For a missing record, pass a
+  `NotFoundValidationFailure`, which the ASP.NET Core result mapper returns as a 404.
+- To carry data between steps, pass a small private record and change it with `with`. Never keep the data of a run in fields of the command.
 - `CreatePipeline` runs once for each instance. Decisions that depend on the input belong in a step or a condition.
 - Pass `context.CancellationToken` to async calls.
 - `context.Logger` can be `null`.

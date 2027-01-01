@@ -69,7 +69,8 @@ public class RefundOrderCommand(
         {
             try
             {
-                await payments.RefundAsync( order.Id, amount, context.CancellationToken );
+                // Safe to repeat only because every attempt sends the same RefundId.
+                await payments.RefundAsync( request.RefundId, order.Id, amount, context.CancellationToken );
                 break;
             }
             catch ( HttpRequestException ) when ( attempt < 3 )
@@ -109,7 +110,7 @@ public class RefundOrderCommand(
             )
             .Call( payment => payment
                 .CallAsync( SendPaymentAsync )
-                .WithRetry( maxAttempts: 3 )
+                .WithRetry( maxAttempts: 3 ) // Retry only what is safe to repeat. See SendPaymentAsync.
             )
             .CallAsync( SaveRefundAsync )
             .Pipe( CreateReceipt )
@@ -122,7 +123,7 @@ public class RefundOrderCommand(
 
         if ( order is null )
         {
-            context.FailAfter( "The order was not found.", nameof( request.OrderId ) );
+            context.FailAfter( new NotFoundValidationFailure( nameof( request.OrderId ), "The order was not found." ) );
             return null;
         }
 
@@ -141,7 +142,8 @@ public class RefundOrderCommand(
 
     private async Task SendPaymentAsync( IPipelineContext context, Refund refund )
     {
-        await payments.RefundAsync( refund.Order.Id, refund.Amount, context.CancellationToken );
+        // Every attempt sends the same RefundId, so the gateway pays only once. Without it, a retry can pay again.
+        await payments.RefundAsync( refund.Request.RefundId, refund.Order.Id, refund.Amount, context.CancellationToken );
     }
 
     private async Task SaveRefundAsync( IPipelineContext context, Refund refund )
@@ -158,6 +160,14 @@ public class RefundOrderCommand(
 
 `WithRetry` is the extension method from [Advanced Patterns](../advanced-patterns.html#custom-retry-wrap). Any pipeline can use it. Here it
 surrounds only the payment, so a retry does not load the order again.
+
+A payment can succeed even when its reply is lost, and then a retry pays again. `RefundId` is an idempotency key that prevents this: it comes
+with the request, stays the same for every attempt, and the gateway ignores an ID that it has already paid. If your service does not accept
+such a key, do not retry the payment. See [Retry Only What Is Safe to Repeat](../middleware/resilience.html#retry-only-what-is-safe-to-repeat).
+
+The two versions deliberately treat a missing order differently. The first throws, so the context records an exception. The second expects
+that an order can be missing, so it records a validation failure, which the
+[ASP.NET Core result mapper](../aspnetcore.html) returns as a 404 instead of a 500.
 
 When the payment fails, `context.FailedStep` shows the difference:
 

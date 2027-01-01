@@ -7,7 +7,7 @@ nav_order: 4
 
 # Use with AI Agents
 
-Coding agents often put a whole operation in one step, or repeat logging and retries in every step. Your agent does better when your
+Coding agents can put a whole operation in one step, or repeat logging and retries in every step. Your agent does better when your
 repository tells it how to divide the work. Choose one of these.
 
 ## Install the Skill
@@ -30,16 +30,10 @@ Without skills, paste this into `AGENTS.md`, `CLAUDE.md`, or the instructions fi
 ```text title="AGENTS.md"
 ## Pipelines (Hyperbee.Pipeline)
 
-- Before writing a pipeline, list its steps in plain words. Each line becomes a step.
-- Start a new step for each load, save, call to a service, or decision, and to build the response.
-- Write steps as named methods. If a name needs "and", split the step.
-- Put logging, timing, retries, transactions, and exception mapping in a hook or a wrap, not in a step.
-- Write middleware and shared steps as extension methods, and look for an existing one first.
-- If the repository has a pipeline factory for this kind of command, inject it instead of calling PipelineFactory.Start.
-  Do not add middleware that its profiles already apply.
-- When about three commands repeat the same middleware, suggest a pipeline profile.
-- An operation that is one call can be one step.
-- Details: https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.md
+- List the steps of a pipeline in plain words before writing it. Each line becomes a small named method.
+- Put logging, timing, retries, and transactions in middleware, not in a step. Look for existing middleware and pipeline factories first.
+- Read this page before writing or changing a pipeline:
+  https://stillpoint-software.github.io/hyperbee.pipeline/syntax/designing-steps.md
 ```
 
 An example from your own code helps too. Agents copy the examples that they see, so choose one with several named steps.
